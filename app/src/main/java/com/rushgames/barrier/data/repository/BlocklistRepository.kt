@@ -1,5 +1,7 @@
 package com.rushgames.barrier.data.repository
 
+import androidx.room.withTransaction
+import com.rushgames.barrier.data.database.BarrierDatabase
 import com.rushgames.barrier.data.dao.BlocklistDao
 import com.rushgames.barrier.data.model.*
 import kotlinx.coroutines.flow.Flow
@@ -9,7 +11,8 @@ import javax.inject.Singleton
 @Singleton
 class BlocklistRepository @Inject constructor(
     private val blocklistDao: BlocklistDao,
-    private val sessionRepository: SessionRepository
+    private val sessionRepository: SessionRepository,
+    private val database: BarrierDatabase
 ) {
     fun getAllBlocklists(): Flow<List<Blocklist>> = blocklistDao.getAllBlocklists()
 
@@ -29,45 +32,45 @@ class BlocklistRepository @Inject constructor(
         blocklistDao.insertBlocklist(Blocklist(name = name, category = category))
 
     /** Returns false when Strict Mode protects this list from changes. */
-    suspend fun deleteBlocklist(blocklist: Blocklist): Boolean {
-        if (isProtectedByActiveStrictSession(blocklist.id)) return false
+    suspend fun deleteBlocklist(blocklist: Blocklist): Boolean = database.withTransaction {
+        if (isProtectedByActiveStrictSession(blocklist.id)) return@withTransaction false
         blocklistDao.deleteBlocklist(blocklist)
-        return true
+        true
     }
 
     /** User-facing enable/disable is frozen for lists attached to an active strict session. */
-    suspend fun setBlocklistEnabled(blocklist: Blocklist, enabled: Boolean): Boolean {
-        if (isProtectedByActiveStrictSession(blocklist.id)) return false
+    suspend fun setBlocklistEnabled(blocklist: Blocklist, enabled: Boolean): Boolean = database.withTransaction {
+        if (isProtectedByActiveStrictSession(blocklist.id)) return@withTransaction false
         blocklistDao.updateBlocklist(blocklist.copy(isEnabled = enabled, updatedAt = System.currentTimeMillis()))
-        return true
+        true
     }
 
-    suspend fun addAppToBlocklist(packageName: String, appName: String, blocklistId: Long): Boolean {
-        if (isProtectedByActiveStrictSession(blocklistId)) return false
+    suspend fun addAppToBlocklist(packageName: String, appName: String, blocklistId: Long): Boolean = database.withTransaction {
+        if (isProtectedByActiveStrictSession(blocklistId)) return@withTransaction false
         blocklistDao.insertBlockedApp(BlockedApp(packageName, appName, blocklistId))
         refreshCounts(blocklistId)
-        return true
+        true
     }
 
-    suspend fun removeAppFromBlocklist(app: BlockedApp): Boolean {
-        if (isProtectedByActiveStrictSession(app.blocklistId)) return false
+    suspend fun removeAppFromBlocklist(app: BlockedApp): Boolean = database.withTransaction {
+        if (isProtectedByActiveStrictSession(app.blocklistId)) return@withTransaction false
         blocklistDao.deleteBlockedApp(app)
         refreshCounts(app.blocklistId)
-        return true
+        true
     }
 
-    suspend fun addWebsiteToBlocklist(domain: String, blocklistId: Long, isAllowlisted: Boolean = false): Boolean {
-        if (isProtectedByActiveStrictSession(blocklistId)) return false
+    suspend fun addWebsiteToBlocklist(domain: String, blocklistId: Long, isAllowlisted: Boolean = false): Boolean = database.withTransaction {
+        if (isProtectedByActiveStrictSession(blocklistId)) return@withTransaction false
         blocklistDao.insertBlockedWebsite(BlockedWebsite(domain = domain, blocklistId = blocklistId, isAllowlisted = isAllowlisted))
         refreshCounts(blocklistId)
-        return true
+        true
     }
 
-    suspend fun removeWebsiteFromBlocklist(website: BlockedWebsite): Boolean {
-        if (isProtectedByActiveStrictSession(website.blocklistId)) return false
+    suspend fun removeWebsiteFromBlocklist(website: BlockedWebsite): Boolean = database.withTransaction {
+        if (isProtectedByActiveStrictSession(website.blocklistId)) return@withTransaction false
         blocklistDao.deleteBlockedWebsite(website)
         refreshCounts(website.blocklistId)
-        return true
+        true
     }
 
     suspend fun getBlockedPackageNamesForBlocklists(blocklistIds: List<Long>): List<String> =
