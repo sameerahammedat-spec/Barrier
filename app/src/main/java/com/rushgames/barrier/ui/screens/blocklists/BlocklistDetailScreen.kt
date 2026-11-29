@@ -85,6 +85,27 @@ fun BlocklistDetailScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            if (uiState.isProtected) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = BarrierGreen.copy(alpha = 0.10f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.Lock, contentDescription = null, tint = BarrierGreen)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "This blocklist is protected by an active Strict Mode session. Its apps and websites cannot be changed until the session ends.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
             if (selectedTab == 0) {
                 // Apps Tab
                 Column(modifier = Modifier.padding(horizontal = 20.dp)) {
@@ -137,7 +158,10 @@ fun BlocklistDetailScreen(
 
                                     if (isBlocked) {
                                         val blockedItem = uiState.blockedApps.find { it.packageName == app.packageName }
-                                        IconButton(onClick = { blockedItem?.let { viewModel.removeAppFromBlocklist(it) } }) {
+                                        IconButton(
+                                            onClick = { blockedItem?.let { viewModel.removeAppFromBlocklist(it) } },
+                                            enabled = !uiState.isProtected
+                                        ) {
                                             Icon(Icons.Default.Delete, contentDescription = "Remove", tint = BarrierRed)
                                         }
                                     } else {
@@ -145,6 +169,7 @@ fun BlocklistDetailScreen(
                                             onClick = { viewModel.addAppToBlocklist(app) },
                                             colors = ButtonDefaults.buttonColors(containerColor = BarrierGreen),
                                             shape = RoundedCornerShape(8.dp),
+                                            enabled = !uiState.isProtected,
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                                         ) {
                                             Text("Block", fontSize = 13.sp)
@@ -163,6 +188,7 @@ fun BlocklistDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 8.dp),
+                        enabled = !uiState.isProtected,
                         colors = ButtonDefaults.buttonColors(containerColor = BarrierGreen),
                         shape = RoundedCornerShape(12.dp)
                     ) {
@@ -193,7 +219,10 @@ fun BlocklistDetailScreen(
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Text(website.domain, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                                     }
-                                    IconButton(onClick = { viewModel.removeWebsiteFromBlocklist(website) }) {
+                                    IconButton(
+                                        onClick = { viewModel.removeWebsiteFromBlocklist(website) },
+                                        enabled = !uiState.isProtected
+                                    ) {
                                         Icon(Icons.Default.Delete, contentDescription = "Delete", tint = BarrierRed)
                                     }
                                 }
