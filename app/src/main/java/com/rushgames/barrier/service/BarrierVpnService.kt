@@ -138,9 +138,9 @@ class BarrierVpnService : VpnService() {
                 val descriptor = Builder()
                     .setSession("Barrier Website DNS Filter")
                     .setMtu(1500)
-                    .addAddress(TUN_ADDRESS, 32)
-                    .addDnsServer(DNS_ADDRESS)
-                    .addRoute(DNS_ADDRESS, 32)
+                    .addAddress(InetAddress.getByName(TUN_ADDRESS), 32)
+                    .addDnsServer(InetAddress.getByName(DNS_ADDRESS))
+                    .addRoute(InetAddress.getByName(DNS_ADDRESS), 32)
                     .establish()
 
                 if (descriptor == null) {
