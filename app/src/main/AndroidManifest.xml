@@ -53,7 +53,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Barrier">
 
-        <!-- Main Activity -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -66,27 +65,23 @@
             </intent-filter>
         </activity>
 
-        <!-- Restriction Activity (Full screen blocking overlay) -->
         <activity
             android:name="com.rushgames.barrier.ui.screens.restriction.RestrictionActivity"
             android:exported="false"
             android:launchMode="singleInstance"
             android:theme="@style/Theme.Barrier" />
 
-        <!-- Barrier Dedicated Session Launcher -->
         <activity
             android:name="com.rushgames.barrier.ui.screens.launcher.BarrierSessionLauncherActivity"
             android:exported="false"
             android:label="Barrier Launcher"
             android:theme="@style/Theme.Barrier" />
 
-        <!-- Strict Alarm Challenge Activity -->
         <activity
             android:name="com.rushgames.barrier.ui.screens.alarm.StrictAlarmActivity"
             android:exported="false"
             android:theme="@style/Theme.Barrier" />
 
-        <!-- Blocking Foreground Service -->
         <service
             android:name=".service.BlockingService"
             android:exported="false"
@@ -96,7 +91,6 @@
                 android:value="barrier_blocking" />
         </service>
 
-        <!-- Accessibility Service -->
         <service
             android:name=".service.BarrierAccessibilityService"
             android:enabled="true"
@@ -111,17 +105,19 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
-        <!-- VPN Service -->
         <service
             android:name=".service.BarrierVpnService"
             android:exported="false"
-            android:permission="android.permission.BIND_VPN_SERVICE">
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="barrier_dns_filter" />
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
 
-        <!-- Boot Receiver -->
         <receiver
             android:name=".receiver.BootReceiver"
             android:exported="true">
@@ -130,7 +126,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- Device Admin Receiver -->
         <receiver
             android:name=".receiver.BarrierDeviceAdminReceiver"
             android:exported="true"
@@ -143,7 +138,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- WorkManager — custom initializer via Application -->
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"
@@ -156,5 +150,4 @@
         </provider>
 
     </application>
-
 </manifest>
