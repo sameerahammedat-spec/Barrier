@@ -88,9 +88,19 @@ fun BlocklistsScreen(
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("Delete Blocklist") },
-            text = { Text("Are you sure you want to delete \"${target.name}\"? This action cannot be undone.") },
+            text = {
+                Text(
+                    if (uiState.protectedBlocklistIds.contains(target.id)) {
+                        "This blocklist is attached to an active Strict Mode session and cannot be deleted until that session ends."
+                    } else {
+                        "Are you sure you want to delete \"${target.name}\"? This action cannot be undone."
+                    }
+                )
+            },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(
+                    enabled = !uiState.protectedBlocklistIds.contains(target.id),
+                    onClick = {
                     viewModel.deleteBlocklist(target)
                     deleteTarget = null
                 }) {
