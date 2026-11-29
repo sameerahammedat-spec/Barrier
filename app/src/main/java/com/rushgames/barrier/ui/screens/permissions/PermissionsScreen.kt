@@ -1,6 +1,8 @@
 package com.rushgames.barrier.ui.screens.permissions
 
+import android.content.Intent
 import android.net.VpnService
+import com.rushgames.barrier.service.BarrierVpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -45,6 +47,14 @@ fun PermissionsScreen(
         ActivityResultContracts.StartActivityForResult()
     ) {
         hasVpnConsent = VpnService.prepare(context) == null
+        if (hasVpnConsent) {
+            runCatching {
+                val vpnIntent = Intent(context, BarrierVpnService::class.java).apply {
+                    action = BarrierVpnService.ACTION_START_VPN
+                }
+                context.startForegroundService(vpnIntent)
+            }
+        }
     }
 
     var hasUsageStats by remember { mutableStateOf(PermissionManager.hasUsageStatsPermission(context)) }
