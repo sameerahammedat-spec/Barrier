@@ -45,6 +45,7 @@ class BarrierAccessibilityService : AccessibilityService() {
         private const val TAG = "BarrierAccessibility"
         private const val RULE_CACHE_MS = 750L
         private const val URL_DEBOUNCE_MS = 350L
+        private const val CONTENT_EVENT_THROTTLE_MS = 100L
         private const val MAX_NODE_COUNT = 350
         private const val MAX_PAGE_TEXT_CHARS = 12_000
         private const val BLOCK_REPROMPT_MS = 1_500L
@@ -64,6 +65,7 @@ class BarrierAccessibilityService : AccessibilityService() {
     private var cachedRules: RuleSnapshot? = null
     private var lastInspectedKey: String? = null
     private var lastInspectedAt = 0L
+    private var lastContentCaptureAt = 0L
     private var lastBlockedKey: String? = null
     private var lastBlockedAt = 0L
 
@@ -114,6 +116,12 @@ class BarrierAccessibilityService : AccessibilityService() {
                 eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
                 eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
         if (!supportedEvent) return
+
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            val now = System.currentTimeMillis()
+            if (now - lastContentCaptureAt < CONTENT_EVENT_THROTTLE_MS) return
+            lastContentCaptureAt = now
+        }
 
         val packageName = event.packageName?.toString() ?: return
         if (packageName !in KnownBrowsers.SUPPORTED_BROWSERS) return
