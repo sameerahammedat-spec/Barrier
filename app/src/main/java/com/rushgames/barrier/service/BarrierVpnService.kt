@@ -101,7 +101,16 @@ class BarrierVpnService : VpnService() {
         val globalAdultProtection: Boolean,
         val blockedDomains: List<String>,
         val loadedAt: Long
-    )
+    ) {
+        val hasWebsiteRules: Boolean
+            get() = globalAdultProtection || session?.let {
+                it.blockAdultContent ||
+                    it.websiteFilterMode == WebsiteFilterMode.ADULT_PROTECTION ||
+                    it.blockedWebsites.isNotEmpty() ||
+                    it.allowedWebsites.isNotEmpty() ||
+                    blockedDomains.isNotEmpty()
+            } == true
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -129,7 +138,7 @@ class BarrierVpnService : VpnService() {
         tunnelJob = serviceScope.launch {
             try {
                 val initialRules = loadRules(force = true)
-                if (initialRules.session == null && !initialRules.globalAdultProtection) {
+                if (!initialRules.hasWebsiteRules) {
                     Log.i(TAG, "No active website rules; VPN DNS filter is not needed")
                     stopSelf()
                     return@launch
@@ -158,7 +167,7 @@ class BarrierVpnService : VpnService() {
                     while (isActive) {
                         delay(2_000)
                         val rules = loadRules(force = true)
-                        if (rules.session == null && !rules.globalAdultProtection) {
+                        if (!rules.hasWebsiteRules) {
                             Log.i(TAG, "No active website rules remain; stopping DNS VPN")
                             stopSelf()
                             break
