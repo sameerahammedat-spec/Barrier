@@ -1,10 +1,8 @@
 package com.rushgames.barrier.ui.screens.permissions
 
-import android.content.Intent
 import android.net.VpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.rushgames.barrier.service.BarrierVpnService
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
