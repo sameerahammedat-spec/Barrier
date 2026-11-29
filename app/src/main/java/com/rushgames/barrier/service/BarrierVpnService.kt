@@ -81,12 +81,12 @@ class BarrierVpnService : VpnService() {
     private val connectivityManager by lazy { getSystemService(ConnectivityManager::class.java) }
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            if (tunnel != null) setUnderlyingNetworks(arrayOf(network))
+            if (tunnel != null) runCatching { setUnderlyingNetworks(arrayOf(network)) }
         }
 
         override fun onLost(network: Network) {
             // Let Android select the replacement default network during Wi-Fi/mobile handover.
-            if (tunnel != null) setUnderlyingNetworks(null)
+            if (tunnel != null) runCatching { setUnderlyingNetworks(null) }
         }
     }
 
