@@ -270,14 +270,20 @@ class BarrierVpnService : VpnService() {
                     if (!protect(socket)) error("Could not protect DNS socket from VPN routing")
                     socket.soTimeout = DNS_TIMEOUT_MS
                     val address = InetAddress.getByName(upstream)
-                    socket.send(DatagramPacket(payload, payload.size, address, 53))
+                    socket.connect(address, 53)
+                    socket.send(DatagramPacket(payload, payload.size))
                     val responseBuffer = ByteArray(4_096)
                     val responsePacket = DatagramPacket(responseBuffer, responseBuffer.size)
                     socket.receive(responsePacket)
-                    responsePacket.data.copyOfRange(
+                    val response = responsePacket.data.copyOfRange(
                         responsePacket.offset,
                         responsePacket.offset + responsePacket.length
                     )
+                    if (response.size < 12 ||
+                        response[0] != payload[0] || response[1] != payload[1] ||
+                        (response[2].toInt() and 0x80) == 0
+                    ) error("Upstream DNS returned an invalid response")
+                    response
                 }
             }.onSuccess { return it }
                 .onFailure { Log.w(TAG, "Upstream DNS $upstream failed", it) }
