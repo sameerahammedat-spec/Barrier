@@ -17,7 +17,7 @@ internal object DnsPacketCodec {
     )
 
     fun parseIpv4UdpDnsQuery(packet: ByteArray, length: Int): Query? {
-        if (length < 28 || packet[0].toInt().ushr(4) != 4) return null
+        if (length < 28 || length > packet.size || packet[0].toInt().ushr(4) != 4) return null
         val ipHeaderLength = (packet[0].toInt() and 0x0f) * 4
         if (ipHeaderLength < 20 || length < ipHeaderLength + 8) return null
         if ((packet[9].toInt() and 0xff) != 17) return null // UDP only
@@ -35,6 +35,7 @@ internal object DnsPacketCodec {
         if (udpLength < 8 || udpOffset + udpLength > totalLength) return null
 
         val dnsPayload = packet.copyOfRange(udpOffset + 8, udpOffset + udpLength)
+        if (dnsPayload.size < 12 || (readU16(dnsPayload, 2) and 0x8000) != 0) return null
         val domain = parseQuestionName(dnsPayload) ?: return null
         return Query(
             sourceAddress = packet.copyOfRange(12, 16),
