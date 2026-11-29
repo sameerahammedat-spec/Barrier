@@ -1,6 +1,5 @@
 package com.rushgames.barrier.service
 
-import java.net.InetAddress
 
 /**
  * Minimal IPv4/UDP DNS packet codec for the DNS-only VPN route.
@@ -21,7 +20,7 @@ internal object DnsPacketCodec {
         if (length < 28 || packet[0].toInt().ushr(4) != 4) return null
         val ipHeaderLength = (packet[0].toInt() and 0x0f) * 4
         if (ipHeaderLength < 20 || length < ipHeaderLength + 8) return null
-        if (packet[9].toInt() and 0xff != 17) return null // UDP only
+        if ((packet[9].toInt() and 0xff) != 17) return null // UDP only
 
         val totalLength = readU16(packet, 2)
         if (totalLength < ipHeaderLength + 8 || totalLength > length) return null
