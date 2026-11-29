@@ -47,8 +47,13 @@ object WebsiteDomainMatcher {
         return normalizedHost == normalizedRule || normalizedHost.endsWith(".$normalizedRule")
     }
 
-    fun matchesAny(host: String, rules: Iterable<String>): Boolean =
-        rules.any { matchesDomain(host, it) }
+    fun matchesAny(host: String, rules: Iterable<String>): Boolean {
+        val normalizedHost = normalizeDomain(host) ?: return false
+        return rules.any { rule ->
+            val normalizedRule = normalizeDomain(rule) ?: return@any false
+            normalizedHost == normalizedRule || normalizedHost.endsWith(".$normalizedRule")
+        }
+    }
 
     private fun String.substringBeforeLastPort(): String? {
         val colon = lastIndexOf(':')
