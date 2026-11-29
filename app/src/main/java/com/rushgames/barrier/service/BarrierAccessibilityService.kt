@@ -47,6 +47,7 @@ class BarrierAccessibilityService : AccessibilityService() {
         private const val URL_DEBOUNCE_MS = 350L
         private const val MAX_NODE_COUNT = 350
         private const val MAX_PAGE_TEXT_CHARS = 12_000
+        private const val BLOCK_REPROMPT_MS = 1_500L
 
         private val mutableConnectionStatus = MutableStateFlow(false)
         val connectionStatus: StateFlow<Boolean> = mutableConnectionStatus.asStateFlow()
@@ -64,6 +65,7 @@ class BarrierAccessibilityService : AccessibilityService() {
     private var lastInspectedKey: String? = null
     private var lastInspectedAt = 0L
     private var lastBlockedKey: String? = null
+    private var lastBlockedAt = 0L
 
     private data class BrowserSnapshot(
         val packageName: String,
@@ -120,7 +122,9 @@ class BarrierAccessibilityService : AccessibilityService() {
         // strings cross to the IO worker, avoiding stale node handles and overlapping scans.
         val root = rootInActiveWindow
         val snapshot = try {
-            captureBrowserSnapshot(packageName, root, event)
+            runCatching { captureBrowserSnapshot(packageName, root, event) }
+                .onFailure { Log.w(TAG, "Could not inspect browser accessibility tree", it) }
+                .getOrNull()
         } finally {
             root?.recycle()
         } ?: return
@@ -276,8 +280,10 @@ class BarrierAccessibilityService : AccessibilityService() {
 
     private suspend fun blockWebsite(domain: String, reason: String, sessionId: Long?, browserPackage: String) {
         val blockKey = "$browserPackage|$domain"
-        if (lastBlockedKey == blockKey) return
+        val now = System.currentTimeMillis()
+        if (lastBlockedKey == blockKey && now - lastBlockedAt < BLOCK_REPROMPT_MS) return
         lastBlockedKey = blockKey
+        lastBlockedAt = now
         Log.w(TAG, "Blocking website host=$domain browser=$browserPackage reason=$reason")
 
         runCatching {
