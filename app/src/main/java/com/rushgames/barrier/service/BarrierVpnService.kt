@@ -237,7 +237,14 @@ class BarrierVpnService : VpnService() {
             return DnsPacketCodec.buildNxDomainResponse(query)
         }
 
-        val upstreamResponse = forwardDns(query.dnsPayload) ?: return null
+        val upstreamResponse = forwardDns(query.dnsPayload)
+        if (upstreamResponse == null) {
+            // Fail open: remove the VPN route so Android can return to its normal DNS path
+            // rather than leaving device-wide name resolution trapped behind a dead proxy.
+            Log.e(TAG, "All upstream DNS resolvers failed; disabling the local DNS VPN")
+            stopSelf()
+            return null
+        }
         return DnsPacketCodec.buildForwardedResponse(query, upstreamResponse)
     }
 
