@@ -6,6 +6,7 @@ import com.rushgames.barrier.data.model.AppInfo
 import com.rushgames.barrier.data.model.BlockedApp
 import com.rushgames.barrier.data.model.BlockedWebsite
 import com.rushgames.barrier.data.model.Blocklist
+import com.rushgames.barrier.data.model.SessionBlocklistPolicy
 import com.rushgames.barrier.data.repository.AppRepository
 import com.rushgames.barrier.data.repository.BlocklistRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
