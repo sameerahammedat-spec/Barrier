@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rushgames.barrier.data.model.*
 import com.rushgames.barrier.data.repository.BlocklistRepository
+import com.rushgames.barrier.data.repository.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
@@ -12,6 +13,7 @@ import javax.inject.Inject
 
 data class BlocklistsUiState(
     val blocklists: List<Blocklist> = emptyList(),
+    val protectedBlocklistIds: Set<Long> = emptySet(),
     val isLoading: Boolean = true,
     val isCreating: Boolean = false,
     val createError: String? = null
@@ -19,7 +21,8 @@ data class BlocklistsUiState(
 
 @HiltViewModel
 class BlocklistsViewModel @Inject constructor(
-    private val repository: BlocklistRepository
+    private val repository: BlocklistRepository,
+    sessionRepository: SessionRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BlocklistsUiState())
@@ -27,8 +30,19 @@ class BlocklistsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            repository.getAllBlocklists().collect { lists ->
-                _uiState.update { it.copy(blocklists = lists, isLoading = false) }
+            combine(repository.getAllBlocklists(), sessionRepository.getActiveSession()) { lists, activeSession ->
+                val protectedIds = if (activeSession?.status == SessionStatus.ACTIVE && activeSession.isStrictMode) {
+                    activeSession.blocklistIds.mapNotNull { it.toLongOrNull() }.toSet()
+                } else emptySet()
+                lists to protectedIds
+            }.collect { (lists, protectedIds) ->
+                _uiState.update {
+                    it.copy(
+                        blocklists = lists,
+                        protectedBlocklistIds = protectedIds,
+                        isLoading = false
+                    )
+                }
             }
         }
     }
@@ -83,7 +97,7 @@ class BlocklistsViewModel @Inject constructor(
     }
 
     fun toggleEnabled(blocklist: Blocklist) = viewModelScope.launch {
-        repository.updateBlocklist(blocklist.copy(isEnabled = !blocklist.isEnabled))
+        repository.setBlocklistEnabled(blocklist, !blocklist.isEnabled)
     }
 
     fun duplicateBlocklist(blocklist: Blocklist) = viewModelScope.launch {
