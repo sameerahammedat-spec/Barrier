@@ -253,7 +253,7 @@ fun CreateSessionScreen(
             OptionToggleRow(
                 icon = Icons.Outlined.Lock,
                 title = "Locked Mode",
-                description = "Prevents canceling this active session inside Barrier. Android can still force-stop or uninstall Barrier.",
+                description = "Stops this session from being canceled inside Barrier. It does not freeze the blocklists attached to the session. Android can still force-stop or uninstall Barrier.",
                 checked = uiState.isLocked,
                 onToggle = viewModel::toggleLocked
             )
@@ -261,7 +261,7 @@ fun CreateSessionScreen(
             OptionToggleRow(
                 icon = Icons.Outlined.Security,
                 title = "Strict Mode",
-                description = "Currently applies the same in-app cancellation lock as Locked Mode. The global setting preselects it for new sessions; it does not add OS-level tamper protection.",
+                description = "Includes Locked Mode and additionally freezes every attached blocklist while this session is active: you cannot delete, disable, rename, or change its apps and websites. Android can still force-stop or uninstall Barrier.",
                 checked = uiState.isStrictMode,
                 onToggle = viewModel::toggleStrictMode
             )
