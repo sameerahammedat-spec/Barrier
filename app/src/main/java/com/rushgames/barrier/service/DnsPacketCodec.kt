@@ -54,7 +54,7 @@ internal object DnsPacketCodec {
         writeU16(response, 2, originalFlags or 0x8083) // QR + RA + NXDOMAIN
         writeU16(response, 6, 0) // ANCOUNT
         writeU16(response, 8, 0) // NSCOUNT
-        writeU16(response, 10, 0) // ARCOUNT
+        // Keep the query's OPT additional record (if present) in the NXDOMAIN response.
         return buildIpv4UdpPacket(query, response)
     }
 
