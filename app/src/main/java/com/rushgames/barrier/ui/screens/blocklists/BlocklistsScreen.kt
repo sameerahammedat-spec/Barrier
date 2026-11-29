@@ -70,6 +70,7 @@ fun BlocklistsScreen(
                 uiState.blocklists.forEach { blocklist ->
                     BlocklistCard(
                         blocklist = blocklist,
+                        isProtected = uiState.protectedBlocklistIds.contains(blocklist.id),
                         onClick = { onBlocklistClick(blocklist.id) },
                         onToggle = { viewModel.toggleEnabled(blocklist) },
                         onDuplicate = { viewModel.duplicateBlocklist(blocklist) },
@@ -106,6 +107,7 @@ fun BlocklistsScreen(
 @Composable
 private fun BlocklistCard(
     blocklist: Blocklist,
+    isProtected: Boolean,
     onClick: () -> Unit,
     onToggle: () -> Unit,
     onDuplicate: () -> Unit,
@@ -157,12 +159,20 @@ private fun BlocklistCard(
                         status = if (blocklist.isEnabled) BadgeStatus.ACTIVE else BadgeStatus.INACTIVE,
                         label = if (blocklist.isEnabled) "Enabled" else "Disabled"
                     )
+                    if (isProtected) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(13.dp), tint = BarrierGreen)
+                            Text("Protected by active Strict Mode", style = MaterialTheme.typography.labelSmall, color = BarrierGreen)
+                        }
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.Top) {
                 Switch(
                     checked = blocklist.isEnabled,
                     onCheckedChange = { onToggle() },
+                    enabled = !isProtected,
                     colors = SwitchDefaults.colors(checkedTrackColor = BarrierGreen)
                 )
                 Box {
@@ -173,6 +183,7 @@ private fun BlocklistCard(
                         DropdownMenuItem(
                             text = { Text("Edit") },
                             leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                            enabled = !isProtected,
                             onClick = { onClick(); showMenu = false }
                         )
                         DropdownMenuItem(
@@ -181,8 +192,9 @@ private fun BlocklistCard(
                             onClick = { onDuplicate(); showMenu = false }
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete", color = BarrierRed) },
-                            leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = BarrierRed) },
+                            text = { Text(if (isProtected) "Protected during Strict Mode" else "Delete", color = if (isProtected) MaterialTheme.colorScheme.onSurfaceVariant else BarrierRed) },
+                            leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = if (isProtected) MaterialTheme.colorScheme.onSurfaceVariant else BarrierRed) },
+                            enabled = !isProtected,
                             onClick = { onDelete(); showMenu = false }
                         )
                     }
