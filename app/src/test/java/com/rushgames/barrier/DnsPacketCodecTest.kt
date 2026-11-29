@@ -35,7 +35,7 @@ class DnsPacketCodecTest {
     @Test
     fun rejectsNonDnsAndMalformedPackets() {
         val packet = queryPacket("example.com")
-        packet[23] = 6 // TCP
+        packet[9] = 6 // TCP
         assertNull(DnsPacketCodec.parseIpv4UdpDnsQuery(packet, packet.size))
         assertNull(DnsPacketCodec.parseIpv4UdpDnsQuery(byteArrayOf(1, 2, 3), 3))
     }
