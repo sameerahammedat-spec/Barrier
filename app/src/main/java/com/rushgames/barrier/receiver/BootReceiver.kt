@@ -3,6 +3,8 @@ package com.rushgames.barrier.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.VpnService
+import com.rushgames.barrier.service.BarrierVpnService
 import android.util.Log
 import com.rushgames.barrier.data.model.SessionStatus
 import com.rushgames.barrier.data.repository.SessionRepository
@@ -44,6 +46,17 @@ class BootReceiver : BroadcastReceiver() {
                                     this.action = BlockingService.ACTION_START
                                 }
                                 context.startForegroundService(serviceIntent)
+
+                                if (VpnService.prepare(context) == null) {
+                                    runCatching {
+                                        val vpnIntent = Intent(context, BarrierVpnService::class.java).apply {
+                                            action = BarrierVpnService.ACTION_START_VPN
+                                        }
+                                        context.startForegroundService(vpnIntent)
+                                    }.onFailure {
+                                        Log.w("BarrierBoot", "Could not restore local DNS VPN; browser checks remain available", it)
+                                    }
+                                }
                             } catch (serviceStartError: Exception) {
                                 Log.e("BarrierBoot", "Could not restore app-usage monitoring", serviceStartError)
                             }
