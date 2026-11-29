@@ -18,13 +18,15 @@ data class BlocklistDetailUiState(
     val blockedApps: List<BlockedApp> = emptyList(),
     val blockedWebsites: List<BlockedWebsite> = emptyList(),
     val allInstalledApps: List<AppInfo> = emptyList(),
+    val isProtected: Boolean = false,
     val isLoading: Boolean = true
 )
 
 @HiltViewModel
 class BlocklistDetailViewModel @Inject constructor(
     private val blocklistRepository: BlocklistRepository,
-    private val appRepository: AppRepository
+    private val appRepository: AppRepository,
+    private val sessionRepository: com.rushgames.barrier.data.repository.SessionRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BlocklistDetailUiState())
@@ -41,14 +43,16 @@ class BlocklistDetailViewModel @Inject constructor(
             combine(
                 blocklistRepository.getAllBlocklists(),
                 blocklistRepository.getAppsForBlocklist(blocklistId),
-                blocklistRepository.getWebsitesForBlocklist(blocklistId)
-            ) { lists, apps, sites ->
+                blocklistRepository.getWebsitesForBlocklist(blocklistId),
+                sessionRepository.getActiveSession()
+            ) { lists, apps, sites, activeSession ->
                 val target = lists.find { it.id == blocklistId }
                 BlocklistDetailUiState(
                     blocklist = target,
                     blockedApps = apps,
                     blockedWebsites = sites,
                     allInstalledApps = allApps,
+                    isProtected = SessionBlocklistPolicy.isProtectedByActiveStrictSession(blocklistId, activeSession),
                     isLoading = false
                 )
             }.collect { state ->
