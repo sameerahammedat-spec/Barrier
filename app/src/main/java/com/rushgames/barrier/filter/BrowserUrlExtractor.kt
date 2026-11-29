@@ -14,7 +14,7 @@ object BrowserUrlExtractor {
             .removePrefix("Search or type URL")
             .removePrefix("Search or enter address")
             .trim()
-        if (value.isEmpty() || value.any(Char::isWhitespace)) return null
+        if (value.isEmpty() || value.any { it.isWhitespace() }) return null
         if (value.startsWith("chrome://", ignoreCase = true) ||
             value.startsWith("edge://", ignoreCase = true) ||
             value.startsWith("about:", ignoreCase = true) ||
