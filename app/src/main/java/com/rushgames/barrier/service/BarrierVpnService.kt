@@ -192,9 +192,14 @@ class BarrierVpnService : VpnService() {
                     // Forward independent DNS lookups concurrently; serialize only TUN writes.
                     serviceScope.launch {
                         inFlightQueries.withPermit {
-                            val response = runCatching { processDnsQuery(query) }
-                                .onFailure { Log.w(TAG, "DNS query processing failed", it) }
-                                .getOrNull() ?: return@withPermit
+                            val response = try {
+                                processDnsQuery(query)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                Log.w(TAG, "DNS query processing failed", error)
+                                null
+                            } ?: return@withPermit
                             outputMutex.withLock {
                                 if (tunnel === descriptor) {
                                     runCatching {
