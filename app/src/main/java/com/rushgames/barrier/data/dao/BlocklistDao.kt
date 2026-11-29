@@ -47,8 +47,24 @@ interface BlocklistDao {
     @Query("SELECT COUNT(*) FROM blocked_websites WHERE blocklistId = :blocklistId")
     suspend fun getWebsiteCount(blocklistId: Long): Int
 
-    @Query("SELECT packageName FROM blocked_apps WHERE blocklistId IN (:blocklistIds)")
+    @Query("""
+        SELECT blocked_apps.packageName
+        FROM blocked_apps
+        INNER JOIN blocklists ON blocklists.id = blocked_apps.blocklistId
+        WHERE blocked_apps.blocklistId IN (:blocklistIds)
+          AND blocklists.isEnabled = 1
+    """)
     suspend fun getBlockedPackageNamesForBlocklists(blocklistIds: List<Long>): List<String>
+
+    @Query("""
+        SELECT blocked_websites.domain
+        FROM blocked_websites
+        INNER JOIN blocklists ON blocklists.id = blocked_websites.blocklistId
+        WHERE blocked_websites.blocklistId IN (:blocklistIds)
+          AND blocklists.isEnabled = 1
+          AND blocked_websites.isAllowlisted = 0
+    """)
+    suspend fun getBlockedWebsiteDomainsForBlocklists(blocklistIds: List<Long>): List<String>
 
     @Query("SELECT packageName FROM blocked_apps")
     suspend fun getAllBlockedPackageNames(): List<String>
