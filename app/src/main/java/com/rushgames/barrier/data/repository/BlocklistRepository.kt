@@ -8,7 +8,8 @@ import javax.inject.Singleton
 
 @Singleton
 class BlocklistRepository @Inject constructor(
-    private val blocklistDao: BlocklistDao
+    private val blocklistDao: BlocklistDao,
+    private val sessionRepository: SessionRepository
 ) {
     fun getAllBlocklists(): Flow<List<Blocklist>> = blocklistDao.getAllBlocklists()
 
@@ -18,31 +19,55 @@ class BlocklistRepository @Inject constructor(
     fun getWebsitesForBlocklist(blocklistId: Long): Flow<List<BlockedWebsite>> =
         blocklistDao.getWebsitesForBlocklist(blocklistId)
 
+    suspend fun isProtectedByActiveStrictSession(blocklistId: Long): Boolean =
+        SessionBlocklistPolicy.isProtectedByActiveStrictSession(
+            blocklistId,
+            sessionRepository.getActiveSessionOnce()
+        )
+
     suspend fun createBlocklist(name: String, category: BlocklistCategory = BlocklistCategory.CUSTOM): Long =
         blocklistDao.insertBlocklist(Blocklist(name = name, category = category))
 
-    suspend fun updateBlocklist(blocklist: Blocklist) = blocklistDao.updateBlocklist(blocklist)
+    /** Returns false when Strict Mode protects this list from changes. */
+    suspend fun deleteBlocklist(blocklist: Blocklist): Boolean {
+        if (isProtectedByActiveStrictSession(blocklist.id)) return false
+        blocklistDao.deleteBlocklist(blocklist)
+        return true
+    }
 
-    suspend fun deleteBlocklist(blocklist: Blocklist) = blocklistDao.deleteBlocklist(blocklist)
+    /** User-facing enable/disable is frozen for lists attached to an active strict session. */
+    suspend fun setBlocklistEnabled(blocklist: Blocklist, enabled: Boolean): Boolean {
+        if (isProtectedByActiveStrictSession(blocklist.id)) return false
+        blocklistDao.updateBlocklist(blocklist.copy(isEnabled = enabled, updatedAt = System.currentTimeMillis()))
+        return true
+    }
 
-    suspend fun addAppToBlocklist(packageName: String, appName: String, blocklistId: Long) {
+    suspend fun addAppToBlocklist(packageName: String, appName: String, blocklistId: Long): Boolean {
+        if (isProtectedByActiveStrictSession(blocklistId)) return false
         blocklistDao.insertBlockedApp(BlockedApp(packageName, appName, blocklistId))
         refreshCounts(blocklistId)
+        return true
     }
 
-    suspend fun removeAppFromBlocklist(app: BlockedApp) {
+    suspend fun removeAppFromBlocklist(app: BlockedApp): Boolean {
+        if (isProtectedByActiveStrictSession(app.blocklistId)) return false
         blocklistDao.deleteBlockedApp(app)
         refreshCounts(app.blocklistId)
+        return true
     }
 
-    suspend fun addWebsiteToBlocklist(domain: String, blocklistId: Long, isAllowlisted: Boolean = false) {
+    suspend fun addWebsiteToBlocklist(domain: String, blocklistId: Long, isAllowlisted: Boolean = false): Boolean {
+        if (isProtectedByActiveStrictSession(blocklistId)) return false
         blocklistDao.insertBlockedWebsite(BlockedWebsite(domain = domain, blocklistId = blocklistId, isAllowlisted = isAllowlisted))
         refreshCounts(blocklistId)
+        return true
     }
 
-    suspend fun removeWebsiteFromBlocklist(website: BlockedWebsite) {
+    suspend fun removeWebsiteFromBlocklist(website: BlockedWebsite): Boolean {
+        if (isProtectedByActiveStrictSession(website.blocklistId)) return false
         blocklistDao.deleteBlockedWebsite(website)
         refreshCounts(website.blocklistId)
+        return true
     }
 
     suspend fun getBlockedPackageNamesForBlocklists(blocklistIds: List<Long>): List<String> =
@@ -56,6 +81,7 @@ class BlocklistRepository @Inject constructor(
     suspend fun getAllBlockedPackageNames(): List<String> =
         blocklistDao.getAllBlockedPackageNames()
 
+    /** Internal count refresh bypasses user-edit guards and changes metadata only. */
     private suspend fun refreshCounts(blocklistId: Long) {
         val bl = blocklistDao.getBlocklistById(blocklistId) ?: return
         val appCount = blocklistDao.getAppCount(blocklistId)
