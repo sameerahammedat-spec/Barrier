@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -58,6 +60,7 @@ class BarrierVpnService : VpnService() {
         private const val TAG = "BarrierVPN"
         private const val CHANNEL_ID = "barrier_dns_filter"
         private const val NOTIFICATION_ID = 1101
+        private const val TUN_ADDRESS = "10.111.0.2"
         private const val DNS_ADDRESS = "10.111.0.1"
         private const val RULE_CACHE_MS = 1_000L
         private const val DNS_TIMEOUT_MS = 1_800
@@ -75,6 +78,23 @@ class BarrierVpnService : VpnService() {
     private var tunnelJob: Job? = null
     private var watchdogJob: Job? = null
     @Volatile private var cachedRules: RuleSnapshot? = null
+    private val connectivityManager by lazy { getSystemService(ConnectivityManager::class.java) }
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            if (tunnel != null) setUnderlyingNetworks(arrayOf(network))
+        }
+
+        override fun onLost(network: Network) {
+            // Let Android select the replacement default network during Wi-Fi/mobile handover.
+            if (tunnel != null) setUnderlyingNetworks(null)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        runCatching { connectivityManager.registerDefaultNetworkCallback(networkCallback) }
+            .onFailure { Log.w(TAG, "Could not observe network handovers", it) }
+    }
 
     private data class RuleSnapshot(
         val session: Session?,
@@ -118,7 +138,7 @@ class BarrierVpnService : VpnService() {
                 val descriptor = Builder()
                     .setSession("Barrier Website DNS Filter")
                     .setMtu(1500)
-                    .addAddress(DNS_ADDRESS, 32)
+                    .addAddress(TUN_ADDRESS, 32)
                     .addDnsServer(DNS_ADDRESS)
                     .addRoute(DNS_ADDRESS, 32)
                     .establish()
@@ -130,6 +150,7 @@ class BarrierVpnService : VpnService() {
                 }
 
                 tunnel = descriptor
+                connectivityManager.activeNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
                 Log.i(TAG, "DNS-only VPN established; only the private DNS endpoint is routed")
 
                 watchdogJob?.cancel()
@@ -296,7 +317,16 @@ class BarrierVpnService : VpnService() {
             .setSilent(true)
             .build()
 
+    override fun onRevoke() {
+        Log.w(TAG, "Android revoked VPN consent")
+        stopTunnel()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+        super.onRevoke()
+    }
+
     override fun onDestroy() {
+        runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
         stopTunnel()
         serviceScope.cancel()
         super.onDestroy()
