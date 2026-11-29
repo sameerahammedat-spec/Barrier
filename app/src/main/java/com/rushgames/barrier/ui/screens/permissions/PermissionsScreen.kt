@@ -159,7 +159,7 @@ fun PermissionsScreen(
             item {
                 PermissionCard(
                     title = "Local VPN DNS Filtering",
-                    description = "Allows Barrier to filter IPv4/UDP DNS requests for active sessions across apps. This does not route all internet traffic. Encrypted DNS (DoH/DoT), some IPv6 paths, cached connections and DNS-over-TCP are not covered yet; browser checks remain a separate layer.",
+                    description = "Allows Barrier to filter IPv4/UDP DNS requests for active sessions across apps. This does not route all internet traffic. Allowed DNS lookups are forwarded to Cloudflare DNS (1.1.1.1), with Google DNS (8.8.8.8) as fallback. Encrypted DNS (DoH/DoT), some IPv6 paths, cached connections and DNS-over-TCP are not covered yet; browser checks remain a separate layer.",
                     icon = Icons.Default.Shield,
                     isGranted = hasVpnConsent,
                     onClick = {
