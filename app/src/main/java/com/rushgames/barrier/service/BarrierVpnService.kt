@@ -33,6 +33,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramPacket
@@ -63,7 +67,7 @@ class BarrierVpnService : VpnService() {
         private const val TUN_ADDRESS = "10.111.0.2"
         private const val DNS_ADDRESS = "10.111.0.1"
         private const val RULE_CACHE_MS = 1_000L
-        private const val DNS_TIMEOUT_MS = 1_800
+        private const val DNS_TIMEOUT_MS = 1_000
         private const val MAX_PACKET_SIZE = 32_767
         private val UPSTREAM_DNS = listOf("1.1.1.1", "8.8.8.8")
     }
@@ -178,13 +182,29 @@ class BarrierVpnService : VpnService() {
                 val input = FileInputStream(descriptor.fileDescriptor)
                 val output = FileOutputStream(descriptor.fileDescriptor)
                 val packetBuffer = ByteArray(MAX_PACKET_SIZE)
+                val outputMutex = Mutex()
+                val inFlightQueries = Semaphore(16)
                 while (isActive && tunnel === descriptor) {
                     val count = input.read(packetBuffer)
                     if (count <= 0) continue
                     val query = DnsPacketCodec.parseIpv4UdpDnsQuery(packetBuffer, count) ?: continue
-                    val response = processDnsQuery(query) ?: continue
-                    output.write(response)
-                    output.flush()
+
+                    // Forward independent DNS lookups concurrently; serialize only TUN writes.
+                    serviceScope.launch {
+                        inFlightQueries.withPermit {
+                            val response = runCatching { processDnsQuery(query) }
+                                .onFailure { Log.w(TAG, "DNS query processing failed", it) }
+                                .getOrNull() ?: return@withPermit
+                            outputMutex.withLock {
+                                if (tunnel === descriptor) {
+                                    runCatching {
+                                        output.write(response)
+                                        output.flush()
+                                    }.onFailure { Log.w(TAG, "Could not write DNS response to TUN", it) }
+                                }
+                            }
+                        }
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
