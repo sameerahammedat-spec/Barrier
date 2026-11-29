@@ -46,7 +46,12 @@ class BlocklistRepository @Inject constructor(
     }
 
     suspend fun getBlockedPackageNamesForBlocklists(blocklistIds: List<Long>): List<String> =
-        blocklistDao.getBlockedPackageNamesForBlocklists(blocklistIds)
+        if (blocklistIds.isEmpty()) emptyList()
+        else blocklistDao.getBlockedPackageNamesForBlocklists(blocklistIds).distinct()
+
+    suspend fun getBlockedWebsiteDomainsForBlocklists(blocklistIds: List<Long>): List<String> =
+        if (blocklistIds.isEmpty()) emptyList()
+        else blocklistDao.getBlockedWebsiteDomainsForBlocklists(blocklistIds).distinct()
 
     suspend fun getAllBlockedPackageNames(): List<String> =
         blocklistDao.getAllBlockedPackageNames()
@@ -80,7 +85,6 @@ class BlocklistRepository @Inject constructor(
             Blocklist(name = "Gaming", category = BlocklistCategory.GAMING)
         )
 
-        // Update counts
         for (id in listOf(id1, id2, id3)) refreshCounts(id)
     }
 }
