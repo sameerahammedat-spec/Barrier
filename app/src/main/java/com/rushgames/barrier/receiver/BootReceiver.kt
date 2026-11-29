@@ -41,7 +41,7 @@ class BootReceiver : BroadcastReceiver() {
                     if (PermissionManager.hasUsageStatsPermission(context)) {
                         runCatching {
                             val serviceIntent = Intent(context, BlockingService::class.java).apply {
-                                action = BlockingService.ACTION_START
+                                setAction(BlockingService.ACTION_START)
                             }
                             context.startForegroundService(serviceIntent)
                         }.onFailure {
@@ -56,7 +56,7 @@ class BootReceiver : BroadcastReceiver() {
                     if (VpnService.prepare(context) == null) {
                         runCatching {
                             val vpnIntent = Intent(context, BarrierVpnService::class.java).apply {
-                                action = BarrierVpnService.ACTION_START_VPN
+                                setAction(BarrierVpnService.ACTION_START_VPN)
                             }
                             context.startForegroundService(vpnIntent)
                         }.onFailure {
