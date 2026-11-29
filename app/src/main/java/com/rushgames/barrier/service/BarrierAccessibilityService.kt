@@ -13,6 +13,7 @@ import com.rushgames.barrier.data.model.KnownBrowsers
 import com.rushgames.barrier.data.model.SessionStatus
 import com.rushgames.barrier.data.model.StoredDataRecoveryReporter
 import com.rushgames.barrier.data.model.WebsiteFilterMode
+import com.rushgames.barrier.data.repository.BlocklistRepository
 import com.rushgames.barrier.data.repository.SessionRepository
 import com.rushgames.barrier.filter.AdultContentFilter
 import com.rushgames.barrier.filter.Level1UrlFilter
@@ -39,6 +40,7 @@ class BarrierAccessibilityService : AccessibilityService() {
     }
 
     @Inject lateinit var sessionRepository: SessionRepository
+    @Inject lateinit var blocklistRepository: BlocklistRepository
     @Inject lateinit var preferences: BarrierPreferences
     @Inject lateinit var statsDao: StatsDao
 
@@ -49,8 +51,8 @@ class BarrierAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
 
-        // Least-privilege scope: Accessibility is used only for website checks
-        // in Barrier-supported browsers. App blocking is handled by Usage Access.
+        // Accessibility is limited to browser URL/content checks. It does not
+        // monitor app launches; app rules are evaluated by BlockingService.
         val scopedInfo = serviceInfo
         scopedInfo.eventTypes = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         scopedInfo.packageNames = KnownBrowsers.SUPPORTED_BROWSERS.toTypedArray()
@@ -88,16 +90,13 @@ class BarrierAccessibilityService : AccessibilityService() {
             val rootNode = rootInActiveWindow ?: return@launch
             val rawUrl = findUrlInNode(rootNode) ?: return@launch
 
-            if (rawUrl == lastInspectedUrl && (now - lastUrlInspectTime) < 2000) {
-                return@launch
-            }
+            if (rawUrl == lastInspectedUrl && (now - lastUrlInspectTime) < 2000) return@launch
             lastInspectedUrl = rawUrl
             lastUrlInspectTime = now
 
             val cleanDomain = Level1UrlFilter.extractDomain(rawUrl)
             Log.d("BarrierAccessibility", "Browser host inspected: $cleanDomain in $packageName")
 
-            // Level 1, 2, 3 Adult Content Filtering Check
             val sessionAdultProtectionEnabled = activeSession?.let {
                 it.blockAdultContent || it.websiteFilterMode == WebsiteFilterMode.ADULT_PROTECTION
             } == true
@@ -107,7 +106,6 @@ class BarrierAccessibilityService : AccessibilityService() {
                     rootNode = rootNode,
                     performPreflightHttp = false
                 )
-
                 if (eval.isAdult) {
                     blockWebsite(
                         cleanDomain,
@@ -119,16 +117,29 @@ class BarrierAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // User-defined website rules apply only to the active session that owns them.
             val session = activeSession ?: return@launch
-            if (session.websiteFilterMode == WebsiteFilterMode.BLOCKLIST || session.websiteFilterMode == WebsiteFilterMode.COMBINED) {
-                if (WebsiteDomainMatcher.matchesAny(cleanDomain, session.blockedWebsites)) {
-                    blockWebsite(cleanDomain, "Blocked Website List ('${session.name}')", session.id, packageName)
+            if (session.websiteFilterMode == WebsiteFilterMode.BLOCKLIST ||
+                session.websiteFilterMode == WebsiteFilterMode.COMBINED
+            ) {
+                val selectedBlocklistIds = session.blocklistIds.mapNotNull { it.toLongOrNull() }
+                val reusableDomains = blocklistRepository
+                    .getBlockedWebsiteDomainsForBlocklists(selectedBlocklistIds)
+                val blockedDomains = (session.blockedWebsites + reusableDomains).distinct()
+
+                if (WebsiteDomainMatcher.matchesAny(cleanDomain, blockedDomains)) {
+                    blockWebsite(
+                        cleanDomain,
+                        "Blocked Website List ('${session.name}')",
+                        session.id,
+                        packageName
+                    )
                     return@launch
                 }
             }
 
-            if (session.websiteFilterMode == WebsiteFilterMode.ALLOWLIST_ONLY || session.websiteFilterMode == WebsiteFilterMode.COMBINED) {
+            if (session.websiteFilterMode == WebsiteFilterMode.ALLOWLIST_ONLY ||
+                session.websiteFilterMode == WebsiteFilterMode.COMBINED
+            ) {
                 if (session.allowedWebsites.isNotEmpty()) {
                     val isAllowed = WebsiteDomainMatcher.matchesAny(cleanDomain, session.allowedWebsites)
                     if (!isAllowed) {
@@ -142,7 +153,6 @@ class BarrierAccessibilityService : AccessibilityService() {
 
     private fun blockWebsite(domain: String, reason: String, sessionId: Long?, browserPackage: String) {
         Log.d("BarrierAccessibility", "Blocking website: $domain in $browserPackage - $reason")
-
         serviceScope.launch {
             statsDao.insertBlockedAttempt(
                 BlockedAttempt(
@@ -153,20 +163,17 @@ class BarrierAccessibilityService : AccessibilityService() {
                 )
             )
         }
-
         RestrictionActivity.start(applicationContext, "Website ($domain)", reason)
     }
 
     private fun findUrlInNode(node: AccessibilityNodeInfo?): String? {
         if (node == null) return null
-
         val text = node.text?.toString()
         if (!text.isNullOrEmpty() && (text.contains(".") || text.startsWith("http"))) {
-            if (text.contains("com") || text.contains("org") || text.contains("net") || text.contains("io") || text.contains("porn") || text.contains("xxx")) {
-                return text
-            }
+            if (text.contains("com") || text.contains("org") || text.contains("net") ||
+                text.contains("io") || text.contains("porn") || text.contains("xxx")
+            ) return text
         }
-
         for (i in 0 until node.childCount) {
             val child = node.getChild(i)
             val childUrl = findUrlInNode(child)
