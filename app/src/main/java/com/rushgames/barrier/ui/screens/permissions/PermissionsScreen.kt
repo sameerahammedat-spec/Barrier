@@ -1,10 +1,5 @@
 package com.rushgames.barrier.ui.screens.permissions
 
-import android.content.Intent
-import android.net.VpnService
-import com.rushgames.barrier.service.BarrierVpnService
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,20 +37,6 @@ fun PermissionsScreen(
 ) {
     val context = LocalContext.current
 
-    var hasVpnConsent by remember { mutableStateOf(VpnService.prepare(context) == null) }
-    val vpnConsentLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        hasVpnConsent = VpnService.prepare(context) == null
-        if (hasVpnConsent) {
-            runCatching {
-                val vpnIntent = Intent(context, BarrierVpnService::class.java).apply {
-                    action = BarrierVpnService.ACTION_START_VPN
-                }
-                context.startForegroundService(vpnIntent)
-            }
-        }
-    }
 
     var hasUsageStats by remember { mutableStateOf(PermissionManager.hasUsageStatsPermission(context)) }
     var hasAccessibility by remember { mutableStateOf(PermissionManager.hasAccessibilityPermission(context)) }
@@ -68,7 +49,6 @@ fun PermissionsScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                hasVpnConsent = VpnService.prepare(context) == null
                 hasUsageStats = PermissionManager.hasUsageStatsPermission(context)
                 hasAccessibility = PermissionManager.hasAccessibilityPermission(context)
                 hasOverlay = PermissionManager.hasOverlayPermission(context)
@@ -155,24 +135,6 @@ fun PermissionsScreen(
                     onClick = { PermissionManager.openAccessibilitySettings(context) }
                 )
             }
-
-            item {
-                PermissionCard(
-                    title = "Local VPN DNS Filtering",
-                    description = "Allows Barrier to filter IPv4/UDP DNS requests for active sessions across apps. This does not route all internet traffic. Allowed DNS lookups are forwarded to Cloudflare DNS (1.1.1.1), with Google DNS (8.8.8.8) as fallback. Encrypted DNS (DoH/DoT), some IPv6 paths, cached connections and DNS-over-TCP are not covered yet; browser checks remain a separate layer. Android allows only one active VPN per user, and banking apps may warn about an active VPN.",
-                    icon = Icons.Default.Shield,
-                    isGranted = hasVpnConsent,
-                    onClick = {
-                        val consentIntent = VpnService.prepare(context)
-                        if (consentIntent == null) {
-                            hasVpnConsent = true
-                        } else {
-                            vpnConsentLauncher.launch(consentIntent)
-                        }
-                    }
-                )
-            }
-
             item {
                 PermissionCard(
                     title = "Display Over Other Apps",
