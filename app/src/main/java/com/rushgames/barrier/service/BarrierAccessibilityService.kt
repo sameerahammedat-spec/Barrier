@@ -92,7 +92,8 @@ class BarrierAccessibilityService : AccessibilityService() {
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
                 AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
         scopedInfo.packageNames = KnownBrowsers.SUPPORTED_BROWSERS.toTypedArray()
-        scopedInfo.flags = scopedInfo.flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        // The browser URL extractor needs resource IDs; do not inherit broader flags.
+        scopedInfo.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         scopedInfo.notificationTimeout = 50
         setServiceInfo(scopedInfo)
 
@@ -117,24 +118,36 @@ class BarrierAccessibilityService : AccessibilityService() {
                 eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
         if (!supportedEvent) return
 
-        if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+        if (
+            eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
+        ) {
             val now = System.currentTimeMillis()
             if (now - lastContentCaptureAt < CONTENT_EVENT_THROTTLE_MS) return
             lastContentCaptureAt = now
         }
+
+        // Never consume text-change payloads from password fields.
+        if (eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED && event.isPassword) return
 
         val packageName = event.packageName?.toString() ?: return
         if (packageName !in KnownBrowsers.SUPPORTED_BROWSERS) return
 
         // Accessibility nodes are read on the service callback thread. Only immutable
         // strings cross to the IO worker, avoiding stale node handles and overlapping scans.
-        val root = rootInActiveWindow
+        val root = rootInActiveWindow ?: return
+        // Window switches can race event delivery. Only inspect a root that still
+        // belongs to the browser package named by the event.
+        if (root.packageName?.toString() != packageName) {
+            root.recycle()
+            return
+        }
         val snapshot = try {
             runCatching { captureBrowserSnapshot(packageName, root, event) }
                 .onFailure { Log.w(TAG, "Could not inspect browser accessibility tree", it) }
                 .getOrNull()
         } finally {
-            root?.recycle()
+            root.recycle()
         } ?: return
 
         inspections.trySend(snapshot)
@@ -145,6 +158,8 @@ class BarrierAccessibilityService : AccessibilityService() {
         root: AccessibilityNodeInfo?,
         event: AccessibilityEvent
     ): BrowserSnapshot? {
+        if (root?.packageName?.toString() != packageName) return null
+
         val addressBarCandidates = mutableListOf<String>()
         val fallbackCandidates = mutableListOf<String>()
         val pageText = StringBuilder()
@@ -156,6 +171,9 @@ class BarrierAccessibilityService : AccessibilityService() {
             val node = queue.removeFirst()
             visited++
             try {
+                // Password nodes are never read, even in a supported browser.
+                if (node.isPassword) continue
+
                 val viewId = runCatching { node.viewIdResourceName }.getOrNull()
                 val isAddressBar = BrowserUrlExtractor.isAddressBarViewId(viewId) ||
                     node.className?.toString()?.contains("EditText", ignoreCase = true) == true
@@ -185,8 +203,9 @@ class BarrierAccessibilityService : AccessibilityService() {
             }
         }
 
-        event.text.forEach { eventText ->
-            eventText.toString().takeIf(String::isNotBlank)?.let(fallbackCandidates::add)
+        // If the traversal budget is reached, release every queued child node too.
+        while (queue.isNotEmpty()) {
+            runCatching { queue.removeFirst().recycle() }
         }
 
         val url = BrowserUrlExtractor.selectBestCandidate(addressBarCandidates, fallbackCandidates)
