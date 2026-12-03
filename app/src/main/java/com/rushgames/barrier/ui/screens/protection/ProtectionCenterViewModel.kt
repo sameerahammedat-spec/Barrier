@@ -47,7 +47,7 @@ data class ProtectionCenterUiState(
     val sessionHasAppRules: Boolean
         get() = activeSession?.let {
             it.appFilterMode != com.rushgames.barrier.data.model.AppFilterMode.NONE ||
-                it.allowedAppPackages.isNotEmpty() || it.blockedAppPackages.isNotEmpty()
+                it.allowedAppPackages.isNotEmpty() || it.blockedAppPackages.isNotEmpty() || it.blocklistIds.isNotEmpty()
         } == true
 
     val sessionHasWebsiteRules: Boolean
