@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.rushgames.barrier.data.model.User
+import com.rushgames.barrier.util.FinancialAppPackages
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -32,6 +33,7 @@ class BarrierPreferences @Inject constructor(
         val KEY_NOTIFICATION_ENABLED = booleanPreferencesKey("notification_enabled")
         val KEY_SHOW_ONBOARDING = booleanPreferencesKey("show_onboarding")
         val KEY_STORAGE_RECOVERY_NOTICE = stringPreferencesKey("storage_recovery_notice")
+        val KEY_FINANCIAL_APP_EXCLUSIONS = stringSetPreferencesKey("financial_app_exclusions")
         // Legacy recovery_pin values are intentionally left untouched for data preservation.
 
         // Auth & User Session Keys
@@ -66,6 +68,10 @@ class BarrierPreferences @Inject constructor(
     val storageRecoveryNotice: Flow<String?> = dataStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { it[KEY_STORAGE_RECOVERY_NOTICE] }
+
+    val financialAppExclusions: Flow<Set<String>> = dataStore.data
+        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .map { it[KEY_FINANCIAL_APP_EXCLUSIONS] ?: FinancialAppPackages.defaultPackages }
 
     val user: Flow<User?> = dataStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
@@ -106,6 +112,10 @@ class BarrierPreferences @Inject constructor(
 
     suspend fun clearStorageRecoveryNotice() {
         dataStore.edit { it.remove(KEY_STORAGE_RECOVERY_NOTICE) }
+    }
+
+    suspend fun setFinancialAppExclusions(packages: Set<String>) {
+        dataStore.edit { it[KEY_FINANCIAL_APP_EXCLUSIONS] = packages }
     }
 
     suspend fun saveUser(user: User) {
