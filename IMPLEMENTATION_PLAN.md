@@ -12,10 +12,10 @@
 
 ## Phase 2 — Core protection
 
-- Separate app filtering from website filtering. App sessions now have explicit Off, Block Selected, and Allowlist Only modes, persisted selected package lists, a shared evaluator used by both current enforcement paths, and essential-package exclusions. This is source implementation on the feature branch and still requires build/device verification.
+- Separate app filtering from website filtering. App sessions use UsageStatsManager through BlockingService with Off, Block Selected, and Allowlist Only modes, persisted package selections, and essential-package exclusions. External-browser website checks remain an optional Accessibility-only path. Financial-app exclusions are configurable in Settings. This is source implementation on a feature branch and still requires build/device verification.
 - Custom focus durations now target 5 minutes through 7 days with minute/hour/day input and an estimated end time; duration remains stored as whole minutes. Quick Session remains 25 minutes.
 - Generate and commit the Room schema version 3 export from the local KSP build; verify the 2-to-3 migration preserves existing allowlist sessions before merging.
-- Centralize app enforcement so Accessibility and UsageStats do not duplicate work.
+- Keep app blocking independent of Accessibility: UsageStatsManager is the app-enforcement path; Accessibility is reserved for supported-browser URL/page checks.
 - Complete and test website rule parsing and subdomain matching; communicate browser coverage limits.
 - Verify session scheduling, permission revocation, boot, force-stop, and Android background execution behavior.
 
