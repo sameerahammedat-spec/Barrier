@@ -38,3 +38,14 @@
 - Removed VPN permission UI and Protection Center status entry.
 - Barrier website checks remain limited to supported browsers through the explicitly enabled Accessibility service; app blocking remains on the Usage Access path.
 - Banking-app compatibility cannot be guaranteed by package/event filtering alone because a financial app may inspect the system's enabled third-party accessibility services. No attempt is made to hide Barrier or evade a bank's security checks.
+
+
+## 2026-12-03 — Financial-app compatibility and least-privilege hardening (feature branch; verification pending)
+
+- Added a configurable default exclusion list for common Indian UPI and banking packages. Settings exposes per-app toggles; excluded packages bypass Barrier session app rules and custom app blocklists while foreground. This is behavioral protection only and does not hide the enabled Accessibility service from financial apps.
+- App blocking remains on UsageStatsManager and no longer depends on Accessibility. UsageStats event selection now uses ACTIVITY_RESUMED on API 29+ and MOVE_TO_FOREGROUND on API 26–28, retains the last foreground transition across incremental overlapping queries, avoids a second active-session read per poll, and only updates the notification when the displayed minute changes.
+- Accessibility remains optional for Chrome, Edge and Google Search website checks. Root-node package identity must match the supported event package before inspection; password nodes and password text-change events are skipped; event text payloads are not consumed; queued nodes are recycled on early exit.
+- Runtime Accessibility flags are set explicitly to FLAG_REPORT_VIEW_IDS only. Window-content retrieval remains enabled because external-browser website checks require browser address-bar/page nodes. No gesture dispatch, interactive-window retrieval or include-not-important-views flag is requested.
+- Corrected Today and Protection Center messaging so Usage Access controls app blocking and Accessibility is optional for external-browser website checks.
+- Added tests for financial package exclusions, browser root-package isolation, and API-aware UsageStats event selection. Added a manual financial-app compatibility test plan and permission audit document.
+- **Verification pending:** no Gradle build or unit tests have been run for this branch in this environment. Real-device validation of UsageStats foreground detection, banking-app warnings, browser URL enforcement, restart recovery, battery behavior and strict/scheduled sessions remains required.
