@@ -3,11 +3,9 @@ package com.rushgames.barrier.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.net.VpnService
 import android.util.Log
 import com.rushgames.barrier.data.model.SessionStatus
 import com.rushgames.barrier.data.repository.SessionRepository
-import com.rushgames.barrier.service.BarrierVpnService
 import com.rushgames.barrier.service.BlockingService
 import com.rushgames.barrier.util.PermissionManager
 import com.rushgames.barrier.worker.SessionExpirationWorker
@@ -51,18 +49,6 @@ class BootReceiver : BroadcastReceiver() {
                         Log.w("BarrierBoot", "Usage Access is not granted; app-usage monitoring was not restarted")
                     }
 
-                    // VPN consent is independent of Usage Access. Restore DNS filtering whenever
-                    // the user has granted VPN consent, even if Usage Access was later revoked.
-                    if (VpnService.prepare(context) == null) {
-                        runCatching {
-                            val vpnIntent = Intent(context, BarrierVpnService::class.java).apply {
-                                setAction(BarrierVpnService.ACTION_START_VPN)
-                            }
-                            context.startForegroundService(vpnIntent)
-                        }.onFailure {
-                            Log.w("BarrierBoot", "Could not restore local DNS VPN; browser checks remain available", it)
-                        }
-                    }
                 }
             } catch (error: Exception) {
                 Log.e("BarrierBoot", "Error restoring active session on boot", error)
