@@ -1,7 +1,7 @@
 package com.rushgames.barrier.data.model
 
 /**
- * Pure app-rule evaluation shared by the Accessibility and UsageStats enforcement paths.
+ * Pure app-rule evaluation used by the UsageStats app-enforcement path.
  * Essential Android packages and Barrier itself are never blocked by session app rules.
  */
 object SessionAppRuleEvaluator {
