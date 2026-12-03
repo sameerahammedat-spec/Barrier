@@ -196,7 +196,7 @@ fun SettingsScreen(
                 icon = Icons.Outlined.Accessibility,
                 iconTint = BarrierPurple,
                 title = "Accessibility Service",
-                description = "Required for stronger app blocking",
+                description = "Optional — website checks in Chrome, Edge and Google Search; app blocking uses Usage Access",
                 onClick = onNavigatePermissions
             )
             SettingsDivider()
