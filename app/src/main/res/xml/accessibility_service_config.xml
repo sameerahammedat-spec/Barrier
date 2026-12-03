@@ -3,6 +3,7 @@
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewTextChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="true"
+    android:isAccessibilityTool="false"
     android:description="@string/accessibility_service_description"
     android:notificationTimeout="50"
     android:packageNames="com.android.chrome,com.microsoft.emmx,com.google.android.googlequicksearchbox" />
