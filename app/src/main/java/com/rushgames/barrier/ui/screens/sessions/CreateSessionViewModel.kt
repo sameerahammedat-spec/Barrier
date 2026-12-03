@@ -223,6 +223,8 @@ class CreateSessionViewModel @Inject constructor(
                 action = com.rushgames.barrier.service.BlockingService.ACTION_START
             }
             context.startForegroundService(serviceIntent)
+
+
         } catch (cause: Exception) {
             if (cause is kotlinx.coroutines.CancellationException) throw cause
 

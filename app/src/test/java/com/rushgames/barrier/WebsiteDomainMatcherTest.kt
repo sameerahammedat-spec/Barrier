@@ -32,6 +32,12 @@ class WebsiteDomainMatcherTest {
     }
 
     @Test
+    fun matchesAnyNormalizesHostOnceAndHonorsDomainBoundaries() {
+        assertTrue(WebsiteDomainMatcher.matchesAny("www.example.com", listOf("other.test", "example.com")))
+        assertFalse(WebsiteDomainMatcher.matchesAny("notexample.com", listOf("example.com")))
+    }
+
+    @Test
     fun malformedOrEmptyRulesDoNotMatch() {
         assertEquals(null, WebsiteDomainMatcher.normalizeDomain(""))
         assertEquals(null, WebsiteDomainMatcher.normalizeDomain("https:///path"))

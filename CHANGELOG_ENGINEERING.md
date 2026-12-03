@@ -30,3 +30,11 @@
 - Rechecked Usage Access while BlockingService runs and stop the monitor after revocation; Accessibility permission status now uses Android's enabled-service registry.
 - Added unit coverage for converter recovery, recovery signal lifecycle, and honest Protection Center status.
 - **Verification pending:** this patch has not yet been compiled locally. Physical-device tests for permission revocation, service recovery, process death and reboot remain mandatory before Phase 1 can be declared complete.
+
+
+## 2026-12-03 — VPN feature removed by product decision
+
+- Removed the experimental local DNS VPN service, VPN permission flow, boot restoration, manifest declaration, DNS packet codec and its unit tests.
+- Removed VPN permission UI and Protection Center status entry.
+- Barrier website checks remain limited to supported browsers through the explicitly enabled Accessibility service; app blocking remains on the Usage Access path.
+- Banking-app compatibility cannot be guaranteed by package/event filtering alone because a financial app may inspect the system's enabled third-party accessibility services. No attempt is made to hide Barrier or evade a bank's security checks.

@@ -27,7 +27,7 @@
 ## Phase 4 — Advanced protection
 
 - Evaluate a licensed, privacy-conscious on-device content classifier; keep heuristic image detection labeled experimental or unavailable.
-- Keep VPN filtering disabled unless a complete forwarding/DNS design can be implemented and tested on Wi-Fi, mobile data, IPv4/IPv6, and network transitions.
+- VPN-based filtering is intentionally out of scope. Keep website enforcement in the supported-browser Accessibility path and clearly disclose its coverage limits.
 
 ## Phase 5 — Security and release
 

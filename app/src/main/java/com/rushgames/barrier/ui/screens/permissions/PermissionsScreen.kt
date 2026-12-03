@@ -37,6 +37,7 @@ fun PermissionsScreen(
 ) {
     val context = LocalContext.current
 
+
     var hasUsageStats by remember { mutableStateOf(PermissionManager.hasUsageStatsPermission(context)) }
     var hasAccessibility by remember { mutableStateOf(PermissionManager.hasAccessibilityPermission(context)) }
     var hasOverlay by remember { mutableStateOf(PermissionManager.hasOverlayPermission(context)) }
@@ -128,13 +129,12 @@ fun PermissionsScreen(
             item {
                 PermissionCard(
                     title = "Accessibility Service",
-                    description = "Used only for website URL and accessible-page checks in supported browsers. App blocking uses Usage Access separately. Some banking apps warn whenever any Accessibility service is enabled. If your bank asks you to disable Barrier, turn it off in Android Accessibility settings before opening the bank app. Website checks pause; Usage Access app blocking can continue.",
+                    description = "Barrier receives Accessibility events only from Chrome, Edge and Google Search for website checks; it does not inspect GPay or bank-app screens. App blocking uses Usage Access separately. However, a financial app can detect that a third-party Accessibility service is enabled system-wide, even when that service does not receive its events. Android provides no per-bank exemption for this. If your bank blocks access, disable Barrier Browser Filter in Android Accessibility settings; website checks pause, while Usage Access app blocking can continue.",
                     icon = Icons.Default.AccessibilityNew,
                     isGranted = hasAccessibility,
                     onClick = { PermissionManager.openAccessibilitySettings(context) }
                 )
             }
-
             item {
                 PermissionCard(
                     title = "Display Over Other Apps",

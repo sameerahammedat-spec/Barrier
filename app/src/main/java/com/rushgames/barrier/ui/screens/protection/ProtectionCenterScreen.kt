@@ -102,10 +102,6 @@ fun ProtectionCenterScreen(
             detail = "Unavailable — Barrier does not currently enforce these settings."
         ),
         ProtectionFeatureStatus(
-            title = "VPN and device-wide DNS filtering",
-            detail = "Unavailable — the VPN packet forwarding and DNS response engine is disabled."
-        ),
-        ProtectionFeatureStatus(
             title = "Cloud backup",
             detail = "Unavailable until Firebase is configured and authenticated backup is implemented."
         )
