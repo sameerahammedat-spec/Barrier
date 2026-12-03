@@ -186,13 +186,13 @@ class BlockingService : Service() {
             return
         }
 
+        val appLabel = runCatching {
+            val appInfo = packageManager.getApplicationInfo(foregroundPackage, 0)
+            packageManager.getApplicationLabel(appInfo).toString()
+        }.getOrDefault(foregroundPackage)
+
         // Use the same pure rule evaluator with the device-specific protected packages.
         if (SessionAppRuleEvaluator.shouldBlock(foregroundPackage, activeSession, packageName, protectedPackages)) {
-            val pm = packageManager
-            val appLabel = runCatching {
-                val appInfo = pm.getApplicationInfo(foregroundPackage, 0)
-                pm.getApplicationLabel(appInfo).toString()
-            }.getOrDefault(foregroundPackage)
             val reason = when (activeSession.appFilterMode) {
                 AppFilterMode.BLOCK_SELECTED -> "Selected app blocked during session '${activeSession.name}'"
                 AppFilterMode.ALLOWLIST_ONLY -> "App is not in the session allowlist '${activeSession.name}'"
