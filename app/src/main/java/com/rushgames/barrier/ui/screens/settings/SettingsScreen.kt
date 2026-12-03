@@ -159,7 +159,7 @@ fun SettingsScreen(
         // === Financial app exclusions ===
         BarrierSectionHeader("Financial App Exclusions")
         Text(
-            "Selected financial apps are skipped by Barrier's app-blocking rules. This does not hide Barrier's enabled Accessibility service from banking apps or change their security checks.",
+            "Enabled exclusions skip these apps in Barrier's app-blocking rules. Turning an exclusion off allows session rules to block that app. Exclusions do not hide Barrier's enabled Accessibility service or change bank security checks.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
