@@ -129,9 +129,10 @@ fun PermissionsScreen(
             item {
                 PermissionCard(
                     title = "Accessibility Service",
-                    description = "Barrier receives Accessibility events only from Chrome, Edge and Google Search for website checks; it does not inspect GPay or bank-app screens. App blocking uses Usage Access separately. However, a financial app can detect that a third-party Accessibility service is enabled system-wide, even when that service does not receive its events. Android provides no per-bank exemption for this. If your bank blocks access, disable Barrier Browser Filter in Android Accessibility settings; website checks pause, while Usage Access app blocking can continue.",
+                    description = "Optional: Barrier uses Accessibility only for website checks in Chrome, Edge and Google Search. App blocking uses Usage Access separately. Barrier checks that the active window root belongs to the browser event package and skips password nodes. A financial app can still detect that a third-party Accessibility service is enabled system-wide. Android provides no per-bank exemption. If your bank blocks access, disable Barrier Browser Filter in Android Accessibility settings; external-browser website checks pause, while Usage Access app blocking can continue.",
                     icon = Icons.Default.AccessibilityNew,
                     isGranted = hasAccessibility,
+                    isOptional = true,
                     onClick = { PermissionManager.openAccessibilitySettings(context) }
                 )
             }
@@ -178,6 +179,7 @@ private fun PermissionCard(
     description: String,
     icon: ImageVector,
     isGranted: Boolean,
+    isOptional: Boolean = false,
     onClick: () -> Unit
 ) {
     Card(
@@ -222,7 +224,7 @@ private fun PermissionCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (isGranted) "Granted" else "Action Required",
+                        text = if (isGranted) "Granted" else if (isOptional) "Optional" else "Action Required",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (isGranted) Color(0xFF10B981) else MaterialTheme.colorScheme.error
