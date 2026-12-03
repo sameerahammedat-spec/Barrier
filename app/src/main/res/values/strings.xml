@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Barrier</string>
     <string name="accessibility_service_label">Barrier Browser Filter</string>
-    <string name="accessibility_service_description">Barrier uses Accessibility only for website checks in supported browsers. It reads the current page URL and accessible page content to apply your enabled website rules. App blocking uses Usage Access separately. Page content is processed on-device and is not sent to Barrier servers.</string>
+    <string name="accessibility_service_description">Barrier requests Accessibility events only from supported browsers (Chrome, Edge and Google Search) to check website URLs and accessible page content. It does not inspect banking or payment app screens. App blocking uses Usage Access separately. Website information is processed on-device and is not sent to Barrier servers. Financial apps may still detect that a third-party Accessibility service is enabled.</string>
 </resources>
