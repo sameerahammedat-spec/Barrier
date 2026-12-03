@@ -6,6 +6,7 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.rushgames.barrier.MainActivity
@@ -17,6 +18,7 @@ import com.rushgames.barrier.data.model.SessionAppRuleEvaluator
 import com.rushgames.barrier.data.model.BlockedAttempt
 import com.rushgames.barrier.data.model.KnownBrowsers
 import com.rushgames.barrier.data.model.SessionStatus
+import com.rushgames.barrier.data.model.Session
 import com.rushgames.barrier.data.model.StoredDataRecoveryReporter
 import com.rushgames.barrier.data.model.WebsiteFilterMode
 import com.rushgames.barrier.data.repository.BlocklistRepository
@@ -52,6 +54,7 @@ class BlockingService : Service() {
 
     private var lastBlockedPkg: String? = null
     private var lastBlockedTimestamp: Long = 0
+    private var lastNotificationRemainingMinute: Long? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -126,7 +129,7 @@ class BlockingService : Service() {
                     stopSelf()
                     return@launch
                 }
-                checkForegroundApp()
+                checkForegroundApp(activeSession)
                 if (StoredDataRecoveryReporter.hasCorruption) {
                     Log.e("BlockingService", "Stopping monitoring after a corrupt session value was detected")
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -138,8 +141,7 @@ class BlockingService : Service() {
         }
     }
 
-    private suspend fun checkForegroundApp() {
-        val activeSession = sessionRepository.getActiveSessionOnce() ?: return
+    private suspend fun checkForegroundApp(activeSession: Session) {
         if (StoredDataRecoveryReporter.hasCorruption) return
         val now = System.currentTimeMillis()
 
@@ -152,16 +154,24 @@ class BlockingService : Service() {
 
         if (activeSession.status != SessionStatus.ACTIVE) return
 
-        // Update notification countdown
+        // Refresh the persistent notification only when its visible minute changes.
         val remainingMinutes = maxOf(0L, (activeSession.endTime - now) / 60_000L)
-        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(
-            NOTIFICATION_ID,
-            buildNotification("${activeSession.name} active • ${remainingMinutes}m remaining")
-        )
+        if (lastNotificationRemainingMinute != remainingMinutes) {
+            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            notificationManager.notify(
+                NOTIFICATION_ID,
+                buildNotification("${activeSession.name} active • ${remainingMinutes}m remaining")
+            )
+            lastNotificationRemainingMinute = remainingMinutes
+        }
 
         val foregroundPackage = getForegroundPackageName() ?: return
         if (foregroundPackage == packageName) return
+
+        // Financial exclusions are behavioral safeguards: Barrier does not apply
+        // app/session rules to these packages while they are in the foreground.
+        // This does not conceal the enabled Accessibility service from other apps.
+        if (foregroundPackage in preferences.financialAppExclusions.first()) return
 
         val ignored = setOf(
             "com.android.systemui",
@@ -176,14 +186,13 @@ class BlockingService : Service() {
             return
         }
 
-        val pm = packageManager
-        val appLabel = runCatching {
-            val appInfo = pm.getApplicationInfo(foregroundPackage, 0)
-            pm.getApplicationLabel(appInfo).toString()
-        }.getOrDefault(foregroundPackage)
-
-        // Use the same pure rule evaluator as the Accessibility enforcement path.
+        // Use the same pure rule evaluator with the device-specific protected packages.
         if (SessionAppRuleEvaluator.shouldBlock(foregroundPackage, activeSession, packageName, protectedPackages)) {
+            val pm = packageManager
+            val appLabel = runCatching {
+                val appInfo = pm.getApplicationInfo(foregroundPackage, 0)
+                pm.getApplicationLabel(appInfo).toString()
+            }.getOrDefault(foregroundPackage)
             val reason = when (activeSession.appFilterMode) {
                 AppFilterMode.BLOCK_SELECTED -> "Selected app blocked during session '${activeSession.name}'"
                 AppFilterMode.ALLOWLIST_ONLY -> "App is not in the session allowlist '${activeSession.name}'"
@@ -236,15 +245,20 @@ class BlockingService : Service() {
         return try {
             val events = usm.queryEvents(startTime, endTime) ?: return null
             val event = UsageEvents.Event()
-            var lastPackage: String? = null
+            var latestPackage: String? = null
+            var latestTimestamp = Long.MIN_VALUE
 
             while (events.hasNextEvent()) {
                 events.getNextEvent(event)
-                if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
-                    lastPackage = event.packageName
+                if (
+                    ForegroundUsageEventResolver.isForegroundTransition(event.eventType, Build.VERSION.SDK_INT) &&
+                    event.timeStamp >= latestTimestamp
+                ) {
+                    latestTimestamp = event.timeStamp
+                    latestPackage = event.packageName
                 }
             }
-            lastPackage
+            latestPackage
         } catch (cause: SecurityException) {
             Log.w("BlockingService", "Usage Access was revoked while reading app events", cause)
             null
