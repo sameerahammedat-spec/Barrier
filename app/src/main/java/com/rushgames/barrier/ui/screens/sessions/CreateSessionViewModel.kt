@@ -1,9 +1,6 @@
 package com.rushgames.barrier.ui.screens.sessions
 
 import android.content.Context
-import android.net.VpnService
-import android.util.Log
-import com.rushgames.barrier.service.BarrierVpnService
 import android.content.pm.PackageManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -227,18 +224,7 @@ class CreateSessionViewModel @Inject constructor(
             }
             context.startForegroundService(serviceIntent)
 
-            // The local DNS VPN is optional and starts only after the user has granted
-            // Android's explicit VPN consent in Protection Permissions.
-            if (VpnService.prepare(context) == null) {
-                runCatching {
-                    val vpnIntent = android.content.Intent(context, BarrierVpnService::class.java).apply {
-                        action = BarrierVpnService.ACTION_START_VPN
-                    }
-                    context.startForegroundService(vpnIntent)
-                }.onFailure {
-                    Log.w("CreateSessionViewModel", "Local DNS VPN could not start; browser enforcement remains available", it)
-                }
-            }
+
         } catch (cause: Exception) {
             if (cause is kotlinx.coroutines.CancellationException) throw cause
 
