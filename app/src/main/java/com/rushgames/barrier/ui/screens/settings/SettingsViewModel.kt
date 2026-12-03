@@ -35,21 +35,29 @@ class SettingsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(
+            val visualAndProtectionSettings = combine(
                 prefs.theme,
                 prefs.strictModeGlobal,
-                prefs.adultProtection,
+                prefs.adultProtection
+            ) { theme, strict, adult ->
+                Triple(theme, strict, adult)
+            }
+            val accountAndExclusionSettings = combine(
                 authRepository.currentUser,
                 prefs.storageRecoveryNotice,
                 prefs.financialAppExclusions
-            ) { theme, strict, adult, user, recoveryNotice, financialExclusions ->
+            ) { user, recoveryNotice, financialExclusions ->
+                Triple(user, recoveryNotice, financialExclusions)
+            }
+
+            combine(visualAndProtectionSettings, accountAndExclusionSettings) { settings, account ->
                 SettingsUiState(
-                    theme = theme,
-                    strictModeGlobal = strict,
-                    adultProtection = adult,
-                    currentUser = user,
-                    storageRecoveryNotice = recoveryNotice,
-                    financialAppExclusions = financialExclusions
+                    theme = settings.first,
+                    strictModeGlobal = settings.second,
+                    adultProtection = settings.third,
+                    currentUser = account.first,
+                    storageRecoveryNotice = account.second,
+                    financialAppExclusions = account.third
                 )
             }.collect { _uiState.value = it }
         }
