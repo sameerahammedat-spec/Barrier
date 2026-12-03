@@ -214,7 +214,7 @@ private fun PermissionCard(
                         text = if (isGranted) "Granted" else if (isOptional) "Optional" else "Action Required",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isGranted) Color(0xFF10B981) else MaterialTheme.colorScheme.error
+                        color = if (isGranted) Color(0xFF10B981) else if (isOptional) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                     )
                 }
 
