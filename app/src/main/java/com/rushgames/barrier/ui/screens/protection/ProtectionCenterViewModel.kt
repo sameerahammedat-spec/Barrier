@@ -87,11 +87,10 @@ class ProtectionCenterViewModel @Inject constructor(
             accessibilityEnabled,
             usageStatsPermission,
             BarrierAccessibilityService.connectionStatus,
-            combine(preferences.adultProtection, preferences.storageRecoveryNotice) { adult, notice ->
+            combine(preferences.adultProtection, preferences.storageRecoveryNotice, sessionClock) { adult, notice, _ ->
                 adult to notice
-            },
-            sessionClock
-        ) { session, isAccessibilityEnabled, hasUsageStats, isServiceConnected, protectionState, _ ->
+            }
+        ) { session, isAccessibilityEnabled, hasUsageStats, isServiceConnected, protectionState ->
             ProtectionCenterUiState(
                 activeSession = session?.takeIf { it.endTime > System.currentTimeMillis() },
                 accessibilityEnabled = isAccessibilityEnabled,
