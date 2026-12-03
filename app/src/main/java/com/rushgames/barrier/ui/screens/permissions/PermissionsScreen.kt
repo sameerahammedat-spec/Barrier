@@ -10,7 +10,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Shield
@@ -40,7 +39,6 @@ fun PermissionsScreen(
 
     var hasUsageStats by remember { mutableStateOf(PermissionManager.hasUsageStatsPermission(context)) }
     var hasAccessibility by remember { mutableStateOf(PermissionManager.hasAccessibilityPermission(context)) }
-    var hasOverlay by remember { mutableStateOf(PermissionManager.hasOverlayPermission(context)) }
     var hasNotificationPolicy by remember { mutableStateOf(PermissionManager.hasNotificationPolicyPermission(context)) }
     var isBatteryIgnored by remember { mutableStateOf(PermissionManager.isBatteryOptimizationIgnored(context)) }
 
@@ -51,7 +49,6 @@ fun PermissionsScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasUsageStats = PermissionManager.hasUsageStatsPermission(context)
                 hasAccessibility = PermissionManager.hasAccessibilityPermission(context)
-                hasOverlay = PermissionManager.hasOverlayPermission(context)
                 hasNotificationPolicy = PermissionManager.hasNotificationPolicyPermission(context)
                 isBatteryIgnored = PermissionManager.isBatteryOptimizationIgnored(context)
             }
@@ -136,16 +133,6 @@ fun PermissionsScreen(
                     onClick = { PermissionManager.openAccessibilitySettings(context) }
                 )
             }
-            item {
-                PermissionCard(
-                    title = "Display Over Other Apps",
-                    description = "Allows a restriction overlay in supported cases. Android may limit background display.",
-                    icon = Icons.Default.Layers,
-                    isGranted = hasOverlay,
-                    onClick = { PermissionManager.openOverlaySettings(context) }
-                )
-            }
-
             item {
                 PermissionCard(
                     title = "Do Not Disturb Access",
