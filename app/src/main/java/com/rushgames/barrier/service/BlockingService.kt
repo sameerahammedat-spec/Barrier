@@ -263,7 +263,7 @@ class BlockingService : Service() {
                 events.getNextEvent(event)
                 if (
                     ForegroundUsageEventResolver.isForegroundTransition(event.eventType, Build.VERSION.SDK_INT) &&
-                    event.timeStamp > lastForegroundEventTimestamp
+                    event.timeStamp >= lastForegroundEventTimestamp
                 ) {
                     lastForegroundEventTimestamp = event.timeStamp
                     lastKnownForegroundPackage = event.packageName
