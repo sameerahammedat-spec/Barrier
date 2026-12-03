@@ -101,6 +101,9 @@ class BlockingService : Service() {
         lastUsageQueryTimestamp = 0L
         lastForegroundEventTimestamp = Long.MIN_VALUE
         lastKnownForegroundPackage = null
+        lastNotificationRemainingMinute = null
+        lastBlockedPkg = null
+        lastBlockedTimestamp = 0L
         monitoringJob = serviceScope.launch {
             if (preferences.storageRecoveryNotice.first() != null || StoredDataRecoveryReporter.hasCorruption) {
                 Log.e("BlockingService", "Session monitoring paused until saved session data is repaired")
