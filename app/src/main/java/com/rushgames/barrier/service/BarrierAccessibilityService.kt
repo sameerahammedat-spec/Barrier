@@ -92,7 +92,8 @@ class BarrierAccessibilityService : AccessibilityService() {
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
                 AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
         scopedInfo.packageNames = KnownBrowsers.SUPPORTED_BROWSERS.toTypedArray()
-        scopedInfo.flags = scopedInfo.flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        // The browser URL extractor needs resource IDs; do not inherit broader flags.
+        scopedInfo.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         scopedInfo.notificationTimeout = 50
         setServiceInfo(scopedInfo)
 
@@ -117,24 +118,41 @@ class BarrierAccessibilityService : AccessibilityService() {
                 eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
         if (!supportedEvent) return
 
-        if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+        if (
+            eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
+        ) {
             val now = System.currentTimeMillis()
             if (now - lastContentCaptureAt < CONTENT_EVENT_THROTTLE_MS) return
             lastContentCaptureAt = now
         }
+
+        // Never consume text-change payloads from password fields.
+        if (eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED && event.isPassword) return
 
         val packageName = event.packageName?.toString() ?: return
         if (packageName !in KnownBrowsers.SUPPORTED_BROWSERS) return
 
         // Accessibility nodes are read on the service callback thread. Only immutable
         // strings cross to the IO worker, avoiding stale node handles and overlapping scans.
-        val root = rootInActiveWindow
+        val root = rootInActiveWindow ?: return
+        // Window switches can race event delivery. Reject a root from any package other
+        // than the supported browser that emitted this event (including financial apps).
+        if (!BrowserEventIsolation.shouldInspectRoot(
+                packageName,
+                root.packageName?.toString(),
+                KnownBrowsers.SUPPORTED_BROWSERS.toSet()
+            )
+        ) {
+            root.recycle()
+            return
+        }
         val snapshot = try {
             runCatching { captureBrowserSnapshot(packageName, root, event) }
                 .onFailure { Log.w(TAG, "Could not inspect browser accessibility tree", it) }
                 .getOrNull()
         } finally {
-            root?.recycle()
+            root.recycle()
         } ?: return
 
         inspections.trySend(snapshot)
@@ -145,6 +163,8 @@ class BarrierAccessibilityService : AccessibilityService() {
         root: AccessibilityNodeInfo?,
         event: AccessibilityEvent
     ): BrowserSnapshot? {
+        if (root?.packageName?.toString() != packageName) return null
+
         val addressBarCandidates = mutableListOf<String>()
         val fallbackCandidates = mutableListOf<String>()
         val pageText = StringBuilder()
@@ -152,41 +172,47 @@ class BarrierAccessibilityService : AccessibilityService() {
         if (root != null) queue.add(root)
         var visited = 0
 
-        while (queue.isNotEmpty() && visited < MAX_NODE_COUNT) {
-            val node = queue.removeFirst()
-            visited++
-            try {
-                val viewId = runCatching { node.viewIdResourceName }.getOrNull()
-                val isAddressBar = BrowserUrlExtractor.isAddressBarViewId(viewId) ||
-                    node.className?.toString()?.contains("EditText", ignoreCase = true) == true
-                val text = node.text?.toString()?.trim().orEmpty()
-                val description = node.contentDescription?.toString()?.trim().orEmpty()
-                val hint = if (android.os.Build.VERSION.SDK_INT >= 26) {
-                    node.hintText?.toString()?.trim().orEmpty()
-                } else ""
+        try {
+            while (queue.isNotEmpty() && visited < MAX_NODE_COUNT) {
+                val node = queue.removeFirst()
+                visited++
+                try {
+                    // Password nodes are never read, even in a supported browser.
+                    if (node.isPassword) continue
 
-                if (text.isNotEmpty()) {
-                    if (pageText.length < MAX_PAGE_TEXT_CHARS) {
-                        pageText.append(text.take(MAX_PAGE_TEXT_CHARS - pageText.length)).append(' ')
+                    val viewId = runCatching { node.viewIdResourceName }.getOrNull()
+                    val isAddressBar = BrowserUrlExtractor.isAddressBarViewId(viewId) ||
+                        node.className?.toString()?.contains("EditText", ignoreCase = true) == true
+                    val text = node.text?.toString()?.trim().orEmpty()
+                    val description = node.contentDescription?.toString()?.trim().orEmpty()
+                    val hint = if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        node.hintText?.toString()?.trim().orEmpty()
+                    } else ""
+
+                    if (text.isNotEmpty()) {
+                        if (pageText.length < MAX_PAGE_TEXT_CHARS) {
+                            pageText.append(text.take(MAX_PAGE_TEXT_CHARS - pageText.length)).append(' ')
+                        }
+                        (if (isAddressBar) addressBarCandidates else fallbackCandidates).add(text)
                     }
-                    (if (isAddressBar) addressBarCandidates else fallbackCandidates).add(text)
-                }
-                if (description.isNotEmpty()) {
-                    (if (isAddressBar) addressBarCandidates else fallbackCandidates).add(description)
-                }
-                if (hint.isNotEmpty() && isAddressBar) addressBarCandidates.add(hint)
+                    if (description.isNotEmpty()) {
+                        (if (isAddressBar) addressBarCandidates else fallbackCandidates).add(description)
+                    }
+                    if (hint.isNotEmpty() && isAddressBar) addressBarCandidates.add(hint)
 
-                for (index in 0 until node.childCount) {
-                    val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
-                    queue.add(child)
+                    for (index in 0 until node.childCount) {
+                        val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+                        queue.add(child)
+                    }
+                } finally {
+                    if (node !== root) node.recycle()
                 }
-            } finally {
-                if (node !== root) node.recycle()
             }
-        }
-
-        event.text.forEach { eventText ->
-            eventText.toString().takeIf(String::isNotBlank)?.let(fallbackCandidates::add)
+        } finally {
+            // Also release nodes still queued when traversal exits early or throws.
+            while (queue.isNotEmpty()) {
+                runCatching { queue.removeFirst().recycle() }
+            }
         }
 
         val url = BrowserUrlExtractor.selectBestCandidate(addressBarCandidates, fallbackCandidates)

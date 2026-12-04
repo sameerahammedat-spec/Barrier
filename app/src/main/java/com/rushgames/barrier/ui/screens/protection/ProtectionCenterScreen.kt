@@ -72,10 +72,12 @@ fun ProtectionCenterScreen(
             detail = when {
                 session == null -> "Inactive — start a focus session to apply its rules."
                 state.storageRecoveryNotice != null -> "Saved session settings are unreadable (${state.storageRecoveryNotice}). Session rules are paused. Review and recreate affected sessions in Settings."
-                !state.accessibilityEnabled -> "Waiting for Accessibility access. Session “${session.name}” is saved, but enforcement is not active."
-                !state.accessibilityServiceConnected -> "Accessibility is enabled, but its service is not connected. Session “${session.name}” is saved, but enforcement is not active."
                 !state.sessionHasRules -> "Session “${session.name}” is running, but no app, website, or adult-content rules are selected."
-                else -> "Active for session “${session.name}” until its scheduled end. App blocking and supported-browser checks depend on Accessibility access."
+                !state.usageStatsPermission && state.sessionHasAppRules -> "App blocking is waiting for Usage Access. Browser website checks are a separate optional feature that requires Accessibility."
+                !state.accessibilityEnabled && state.sessionHasWebsiteRules && state.usageStatsPermission -> "App blocking uses Usage Access. Supported-browser website checks are optional and are currently off."
+                state.accessibilityEnabled && !state.accessibilityServiceConnected && state.sessionHasWebsiteRules && state.usageStatsPermission -> "App blocking uses Usage Access. Browser website checks are waiting for the optional Accessibility service to connect."
+                state.usageStatsPermission && state.sessionHasAppRules -> "App blocking is active through Usage Access. Supported-browser website checks run only when optional Accessibility is enabled."
+                else -> "Session rules are active where their required permission is available. App blocking uses Usage Access; external-browser website checks use optional Accessibility."
             },
             active = state.sessionRulesEnforced
         ),
@@ -91,7 +93,7 @@ fun ProtectionCenterScreen(
         ),
         ProtectionFeatureStatus(
             title = "Website coverage",
-            detail = "Limited to supported browsers whose visible page content is accessible to Android Accessibility. This is not device-wide website blocking."
+            detail = "Optional: limited to supported browsers whose visible page content is accessible to Android Accessibility. This is not device-wide website blocking."
         ),
         ProtectionFeatureStatus(
             title = "Adult image detection",
@@ -152,18 +154,17 @@ fun ProtectionCenterScreen(
                 }
             }
 
-            if (session != null && (!state.accessibilityEnabled || !state.accessibilityServiceConnected)) {
+            if (session != null && state.sessionHasWebsiteRules && state.accessibilityEnabled && !state.accessibilityServiceConnected) {
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                         Column(Modifier.padding(16.dp)) {
                             Text(
-                                if (state.accessibilityEnabled) "Accessibility service is not connected" else "Accessibility access is required",
+                                "Optional browser Accessibility service is not connected",
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                if (state.accessibilityEnabled) "Android currently reports the service as disconnected, so session rules are not being enforced. You can review Barrier's accessibility setting."
-                                else "Android requires you to enable Barrier’s Accessibility service before session app and browser rules can be enforced."
+                                "App blocking continues through Usage Access. Only supported-browser website checks are paused until the optional Accessibility service reconnects."
                             )
                             Spacer(Modifier.height(12.dp))
                             Button(onClick = {

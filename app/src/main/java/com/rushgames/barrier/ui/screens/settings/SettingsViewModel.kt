@@ -19,7 +19,8 @@ data class SettingsUiState(
     val notificationsEnabled: Boolean = true,
     val currentUser: User? = null,
     val syncMessage: String? = null,
-    val storageRecoveryNotice: String? = null
+    val storageRecoveryNotice: String? = null,
+    val financialAppExclusions: Set<String> = emptySet()
 )
 
 @HiltViewModel
@@ -34,19 +35,29 @@ class SettingsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(
+            val visualAndProtectionSettings = combine(
                 prefs.theme,
                 prefs.strictModeGlobal,
-                prefs.adultProtection,
+                prefs.adultProtection
+            ) { theme, strict, adult ->
+                Triple(theme, strict, adult)
+            }
+            val accountAndExclusionSettings = combine(
                 authRepository.currentUser,
-                prefs.storageRecoveryNotice
-            ) { theme, strict, adult, user, recoveryNotice ->
+                prefs.storageRecoveryNotice,
+                prefs.financialAppExclusions
+            ) { user, recoveryNotice, financialExclusions ->
+                Triple(user, recoveryNotice, financialExclusions)
+            }
+
+            combine(visualAndProtectionSettings, accountAndExclusionSettings) { settings, account ->
                 SettingsUiState(
-                    theme = theme,
-                    strictModeGlobal = strict,
-                    adultProtection = adult,
-                    currentUser = user,
-                    storageRecoveryNotice = recoveryNotice
+                    theme = settings.first,
+                    strictModeGlobal = settings.second,
+                    adultProtection = settings.third,
+                    currentUser = account.first,
+                    storageRecoveryNotice = account.second,
+                    financialAppExclusions = account.third
                 )
             }.collect { _uiState.value = it }
         }
@@ -62,6 +73,12 @@ class SettingsViewModel @Inject constructor(
     }
     fun toggleStrictMode() = viewModelScope.launch { prefs.setStrictModeGlobal(!_uiState.value.strictModeGlobal) }
     fun toggleAdultProtection() = viewModelScope.launch { prefs.setAdultProtection(!_uiState.value.adultProtection) }
+
+    fun toggleFinancialAppExclusion(packageName: String) = viewModelScope.launch {
+        val current = _uiState.value.financialAppExclusions
+        val updated = if (packageName in current) current - packageName else current + packageName
+        prefs.setFinancialAppExclusions(updated)
+    }
 
     fun syncCloudData() {
         val user = _uiState.value.currentUser ?: return

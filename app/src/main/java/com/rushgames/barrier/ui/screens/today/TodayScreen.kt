@@ -135,7 +135,7 @@ fun TodayScreen(
         if (!uiState.hasAccessibilityPermission) {
             PermissionWarningCard(
                 icon = Icons.Outlined.Accessibility,
-                title = "Browser Website Checks",
+                title = "Optional Browser Website Checks",
                 description = "Enable Accessibility only for URL and page-content checks in supported browsers. App blocking works separately through Usage Access.",
                 actionLabel = "Enable",
                 onClick = onNavigatePermissions

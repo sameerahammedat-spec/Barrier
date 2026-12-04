@@ -20,6 +20,7 @@ import com.rushgames.barrier.ui.theme.BarrierGreen
 import com.rushgames.barrier.ui.theme.BarrierPurple
 import com.rushgames.barrier.ui.theme.BarrierRed
 import com.rushgames.barrier.util.DeviceAdminManager
+import com.rushgames.barrier.util.FinancialAppPackages
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -155,6 +156,30 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(24.dp))
 
+        // === Financial app exclusions ===
+        BarrierSectionHeader("Financial App Exclusions")
+        Text(
+            "Enabled exclusions skip these apps in Barrier's app-blocking rules. Turning an exclusion off allows session rules to block that app. Exclusions do not hide Barrier's enabled Accessibility service or change bank security checks.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+        )
+        SettingsCard {
+            FinancialAppPackages.displayNames.forEach { (packageName, displayName) ->
+                SettingsToggleRow(
+                    icon = Icons.Outlined.AccountBalance,
+                    iconTint = BarrierGreen,
+                    title = displayName,
+                    description = "Exclude from Barrier app blocking",
+                    checked = packageName in uiState.financialAppExclusions,
+                    onToggle = { viewModel.toggleFinancialAppExclusion(packageName) }
+                )
+                if (packageName != FinancialAppPackages.displayNames.keys.last()) SettingsDivider()
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+
         // === Permissions ===
         BarrierSectionHeader("Permissions")
         Spacer(Modifier.height(8.dp))
@@ -171,7 +196,7 @@ fun SettingsScreen(
                 icon = Icons.Outlined.Accessibility,
                 iconTint = BarrierPurple,
                 title = "Accessibility Service",
-                description = "Required for stronger app blocking",
+                description = "Optional — website checks in Chrome, Edge and Google Search; app blocking uses Usage Access",
                 onClick = onNavigatePermissions
             )
             SettingsDivider()

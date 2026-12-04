@@ -9,6 +9,7 @@ import com.rushgames.barrier.data.model.Session
 import com.rushgames.barrier.data.datastore.BarrierPreferences
 import com.rushgames.barrier.data.repository.SessionRepository
 import com.rushgames.barrier.service.BarrierAccessibilityService
+import com.rushgames.barrier.util.PermissionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,7 @@ data class ProtectionCenterUiState(
     val activeSession: Session? = null,
     val accessibilityEnabled: Boolean = false,
     val accessibilityServiceConnected: Boolean = false,
+    val usageStatsPermission: Boolean = false,
     val adultProtectionEnabled: Boolean = false,
     val storageRecoveryNotice: String? = null
 ) {
@@ -39,10 +41,26 @@ data class ProtectionCenterUiState(
                 session.websiteFilterMode == com.rushgames.barrier.data.model.WebsiteFilterMode.ADULT_PROTECTION
         } == true
 
+    private val sessionIsActive: Boolean
+        get() = activeSession?.let { it.endTime > System.currentTimeMillis() } == true
+
+    val sessionHasAppRules: Boolean
+        get() = activeSession?.let {
+            it.appFilterMode != com.rushgames.barrier.data.model.AppFilterMode.NONE ||
+                it.allowedAppPackages.isNotEmpty() || it.blockedAppPackages.isNotEmpty() || it.blocklistIds.isNotEmpty()
+        } == true
+
+    val sessionHasWebsiteRules: Boolean
+        get() = activeSession?.let {
+            it.blocklistIds.isNotEmpty() || it.blockedWebsites.isNotEmpty() ||
+                it.allowedWebsites.isNotEmpty() || it.blockAdultContent ||
+                it.websiteFilterMode == com.rushgames.barrier.data.model.WebsiteFilterMode.ADULT_PROTECTION
+        } == true
+
     val sessionRulesEnforced: Boolean
-        get() = activeSession?.let { it.endTime > System.currentTimeMillis() } == true &&
-            accessibilityEnabled && accessibilityServiceConnected && sessionHasRules &&
-            storageRecoveryNotice == null
+        get() = sessionIsActive && storageRecoveryNotice == null &&
+            ((usageStatsPermission && sessionHasAppRules) ||
+                (accessibilityEnabled && accessibilityServiceConnected && sessionHasWebsiteRules))
 
     val globalAdultFilteringEnforced: Boolean
         get() = adultProtectionEnabled && accessibilityEnabled && accessibilityServiceConnected
@@ -55,6 +73,7 @@ class ProtectionCenterViewModel @Inject constructor(
     preferences: BarrierPreferences
 ) : ViewModel() {
     private val accessibilityEnabled = MutableStateFlow(false)
+    private val usageStatsPermission = MutableStateFlow(false)
     private val sessionClock = flow {
         while (true) {
             emit(Unit)
@@ -66,16 +85,17 @@ class ProtectionCenterViewModel @Inject constructor(
         combine(
             sessionRepository.getActiveSession(),
             accessibilityEnabled,
+            usageStatsPermission,
             BarrierAccessibilityService.connectionStatus,
-            combine(preferences.adultProtection, preferences.storageRecoveryNotice) { adult, notice ->
+            combine(preferences.adultProtection, preferences.storageRecoveryNotice, sessionClock) { adult, notice, _ ->
                 adult to notice
-            },
-            sessionClock
-        ) { session, isAccessibilityEnabled, isServiceConnected, protectionState, _ ->
+            }
+        ) { session, isAccessibilityEnabled, hasUsageStats, isServiceConnected, protectionState ->
             ProtectionCenterUiState(
                 activeSession = session?.takeIf { it.endTime > System.currentTimeMillis() },
                 accessibilityEnabled = isAccessibilityEnabled,
                 accessibilityServiceConnected = isServiceConnected,
+                usageStatsPermission = hasUsageStats,
                 adultProtectionEnabled = protectionState.first,
                 storageRecoveryNotice = protectionState.second
             )
@@ -86,6 +106,7 @@ class ProtectionCenterViewModel @Inject constructor(
         )
 
     fun refreshAccessibilityStatus() {
+        usageStatsPermission.value = PermissionManager.hasUsageStatsPermission(context)
         val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
         accessibilityEnabled.value = manager
             ?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)

@@ -3,6 +3,7 @@ package com.rushgames.barrier
 import com.rushgames.barrier.data.model.AppFilterMode
 import com.rushgames.barrier.data.model.Session
 import com.rushgames.barrier.data.model.SessionAppRuleEvaluator
+import com.rushgames.barrier.util.FinancialAppPackages
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -62,6 +63,55 @@ class SessionAppRuleEvaluatorTest {
                 rules,
                 "com.rushgames.barrier",
                 setOf("com.oem.home", "com.oem.dialer")
+            )
+        )
+    }
+
+    @Test
+    fun configuredFinancialAppsAreExcludedFromBothSessionModes() {
+        val blockedMode = session(
+            AppFilterMode.BLOCK_SELECTED,
+            blocked = listOf("com.google.android.apps.nbu.paisa.user", "com.phonepe.app")
+        )
+        val allowlistMode = session(
+            AppFilterMode.ALLOWLIST_ONLY,
+            allowed = listOf("com.example.mail")
+        )
+
+        FinancialAppPackages.defaultPackages.forEach { financialPackage ->
+            assertFalse(
+                "Financial app should be protected in BLOCK_SELECTED: $financialPackage",
+                SessionAppRuleEvaluator.shouldBlock(
+                    financialPackage,
+                    blockedMode,
+                    "com.rushgames.barrier",
+                    FinancialAppPackages.defaultPackages
+                )
+            )
+            assertFalse(
+                "Financial app should be protected in ALLOWLIST_ONLY: $financialPackage",
+                SessionAppRuleEvaluator.shouldBlock(
+                    financialPackage,
+                    allowlistMode,
+                    "com.rushgames.barrier",
+                    FinancialAppPackages.defaultPackages
+                )
+            )
+        }
+    }
+
+    @Test
+    fun userCanRemoveAnAppFromTheFinancialExclusionSet() {
+        val rules = session(
+            AppFilterMode.BLOCK_SELECTED,
+            blocked = listOf("com.google.android.apps.nbu.paisa.user")
+        )
+        assertTrue(
+            SessionAppRuleEvaluator.shouldBlock(
+                "com.google.android.apps.nbu.paisa.user",
+                rules,
+                "com.rushgames.barrier",
+                additionalProtectedPackages = emptySet()
             )
         )
     }
