@@ -177,11 +177,6 @@ class BlockingService : Service() {
         val foregroundPackage = getForegroundPackageName() ?: return
         if (foregroundPackage == packageName) return
 
-        // Financial exclusions are behavioral safeguards: Barrier does not apply
-        // app/session rules to these packages while they are in the foreground.
-        // This does not conceal the enabled Accessibility service from other apps.
-        if (foregroundPackage in preferences.financialAppExclusions.first()) return
-
         val ignored = setOf(
             "com.android.systemui",
             "com.google.android.permissioncontroller",
