@@ -38,10 +38,10 @@ ADB provisioning is for development and validation, not an end-user onboarding m
 
 ## Enforcement behaviour in this branch
 
-- `BLOCK_SELECTED`: suspends selected installed third-party packages.
-- `ALLOWLIST_ONLY`: suspends installed third-party packages not on the session allowlist.
+- `BLOCK_SELECTED`: suspends selected installed launchable third-party app packages.
+- `ALLOWLIST_ONLY`: suspends installed launchable third-party app packages not on the session allowlist.
 - Session blocklists and unsupported-browser rules are included.
-- Barrier itself, configured protected packages, known financial/payment package IDs, and all system apps are excluded. Finance-category detection and the package list are safeguards, not a guarantee that every bank app is identified; unknown banking apps should be added to the explicit protected list before production.
+- Barrier itself, configured protected packages, known financial/payment package IDs, and all system apps are excluded. Only packages exposed through the launcher app picker are considered, avoiding non-launchable helper/service packages. Finance-category detection and the package list are safeguards, not a guarantee that every bank app is identified; unknown banking apps should be added to the explicit protected list before production.
 - Barrier tracks only packages it successfully suspended. It does not unsuspend packages that were already suspended by another policy controller.
 - Packages removed from the desired rule set are unsuspended. Stopping or expiring a session releases Barrier-owned suspensions.
 - Packages Android refuses to suspend are reported as failures; they are not silently reported as blocked.
