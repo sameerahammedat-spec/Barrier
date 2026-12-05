@@ -165,7 +165,10 @@ class BlockingService : Service() {
             return
         }
 
-        if (activeSession.status != SessionStatus.ACTIVE) return
+        if (activeSession.status != SessionStatus.ACTIVE) {
+            dismissAppRestriction()
+            return
+        }
 
         // Refresh the persistent notification only when its visible minute changes.
         val remainingMinutes = maxOf(0L, (activeSession.endTime - now) / 60_000L)
@@ -329,6 +332,7 @@ class BlockingService : Service() {
     private fun stopMonitoringLoop() {
         monitoringJob?.cancel()
         monitoringJob = null
+        dismissAppRestriction()
     }
 
     private fun buildNotification(message: String): Notification {
