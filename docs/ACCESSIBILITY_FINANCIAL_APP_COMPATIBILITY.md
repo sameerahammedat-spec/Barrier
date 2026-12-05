@@ -37,32 +37,19 @@ Before traversing any node, Barrier verifies that the active root package exactl
 
 The service still reads browser node text, content descriptions and hints when required for URL/page checks. It does not subscribe to financial app packages and does not intentionally read their screens.
 
-## Financial app exclusions
+## App-blocking policy
 
-Settings > Financial App Exclusions controls which known packages Barrier skips while enforcing app/session rules. Exclusions are enabled by default. Disabling an exclusion means the app can again be selected by session app rules or custom app blocklists.
+There is no hardcoded financial-app exclusion list and no special bank/UPI bypass in Barrier's app-rule evaluator.
 
-Default package entries:
+- Every installed application that is not an essential Android/system package or Barrier itself can be selected in a session's Block Selected list.
+- Every installed application can be excluded from an Allowlist Only session by adding it to the allowlist.
+- Custom app blocklists follow the same rule evaluation.
+- Google Pay, BHIM, Indian Bank IndOASIS, PhonePe, Paytm and other financial apps are not silently exempted by package name.
+- If a user selects a banking/payment app for blocking, UsageStats-based app enforcement may show Barrier's restriction screen for that app. The user should understand this before starting the session.
 
-| App | Package |
-|---|---|
-| Google Pay | `com.google.android.apps.nbu.paisa.user` |
-| PhonePe | `com.phonepe.app` |
-| Paytm | `net.one97.paytm` |
-| BHIM | `in.org.npci.upiapp` |
-| Amazon Pay (Amazon app) | `in.amazon.mShop.android.shopping` |
-| ICICI iMobile | `com.csam.icici.bank.imobile` |
-| SBI UPI | `com.sbi.upi` |
-| ICICI Pockets | `com.icicibank.pockets` |
-| Axis Mobile | `com.axis.mobile` |
-| Axis Pay | `com.upi.axispay` |
-| Bank of Baroda UPI | `com.bankofbaroda.upi` |
-| Indian Bank IndOASIS | `com.IndianBank.IndOASIS` |
-| HDFC (Snapwork) | `com.snapwork.hdfc` |
-| HDFC (Wibmo) | `com.enstage.wibmo.hdfc` |
+The protected-package list is limited to Android/system-critical packages, the current HOME app, the default dialer and Barrier itself. It must not include financial apps.
 
-The UPI package identifiers are a maintained sample, not an exhaustive or authoritative catalogue. The Indian Bank package identifier is based on a third-party app catalogue and should be confirmed against the installed app on a test device. Users can toggle any listed exclusion in Settings. A future enhancement can add an installed-app picker for additional financial apps.
-
-These exclusions affect Barrier's own app-blocking behavior only. They do not affect what a financial app can discover in Android's enabled Accessibility-service list.
+Removing the financial-app exclusion UI does not make Accessibility invisible to banks. It only removes Barrier's own special-case app-blocking exemption.
 
 ## UsageStats compatibility
 
@@ -93,8 +80,7 @@ The current manifest remains unchanged by this feature:
 
 - API 26–28 versus API 29+ UsageStats foreground event selection.
 - Accessibility root package must match the emitting supported browser package.
-- Financial packages are protected in both Block Selected and Allowlist Only session modes.
-- A user who removes an app from the financial exclusion set can apply normal session rules to it.
+- Financial apps are not special-cased by the app-rule evaluator; a selected banking app is treated like any other non-system app.
 
 These tests are committed but have **not yet been executed in a local Gradle environment**.
 
@@ -105,10 +91,10 @@ Use a physical device with Usage Access granted. Do not conduct real transaction
 1. Disable Accessibility; verify app blocking still works using Usage Access.
 2. Enable Accessibility; open Chrome and test a known blocked domain.
 3. Open Chrome, then rapidly switch to GPay; verify Barrier never displays a restriction screen over GPay.
-4. Open GPay, PhonePe, Paytm, BHIM and Indian Bank IndOASIS; verify no Barrier app-block screen appears while their exclusions are enabled.
+4. Confirm no restriction screen appears over a banking app unless that exact app was explicitly selected by the active session's app rules.
 5. Navigate only as far as non-sensitive login/landing screens. Do not enter passwords, OTPs, UPI PINs, card details or account data.
 6. Verify the service does not log page text, credentials or transaction information. Inspect logcat for Barrier tags.
-7. In Settings, disable one financial exclusion and verify the user understands that ordinary session rules can then block that app; re-enable it afterward.
+7. Create a test session that explicitly selects a banking app for blocking; verify the restriction is enforced through UsageStats and that the app is no longer silently exempted.
 8. Test Block Selected, Allowlist Only, custom app blocklists, scheduled sessions and Strict Mode with ordinary non-financial test apps.
 9. Repeat on API 26–28 and API 29+ if available.
 10. Reboot, test service recovery, screen-off/background behavior and battery optimization settings.
