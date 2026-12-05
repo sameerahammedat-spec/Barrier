@@ -326,10 +326,23 @@ class BlockingService : Service() {
                             lastForegroundEventTimestamp = event.timeStamp
                             lastKnownForegroundPackage = event.packageName
                             lastKnownForegroundClassName = event.className
+                            Log.d(
+                                "BlockingService",
+                                "UsageStats RESUMED package=${event.packageName} activity=${event.className} at=${event.timeStamp}"
+                            )
                         }
                         ForegroundUsageEventResolver.isBackgroundTransition(event.eventType, Build.VERSION.SDK_INT) &&
-                            event.packageName == lastKnownForegroundPackage -> {
+                            ForegroundUsageEventResolver.shouldClearForeground(
+                                currentPackage = lastKnownForegroundPackage,
+                                currentClassName = lastKnownForegroundClassName,
+                                eventPackage = event.packageName,
+                                eventClassName = event.className
+                            ) -> {
                             lastForegroundEventTimestamp = event.timeStamp
+                            Log.d(
+                                "BlockingService",
+                                "UsageStats PAUSED current foreground package=${event.packageName} activity=${event.className}"
+                            )
                             lastKnownForegroundPackage = null
                             lastKnownForegroundClassName = null
                         }
