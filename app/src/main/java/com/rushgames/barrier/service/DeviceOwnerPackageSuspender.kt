@@ -37,13 +37,12 @@ class DeviceOwnerPackageSuspender(context: Context) {
         val releaseFailures = releasePackages(toRelease)
         owned.removeAll(toRelease - releaseFailures)
 
+        // Re-apply suspension if an owned app was uninstalled/reinstalled or its
+        // suspension was otherwise cleared while it remained in the desired rules.
+        val ownedNeedingRestore = owned.intersect(desired).filterNot(::isPackageSuspended).toSet()
+
         // Do not take ownership of a package already suspended by another controller.
-        val packagesToSuspend = toAcquire.filterNot { packageName ->
-            runCatching {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
-                    packageManager.isPackageSuspended(packageName)
-            }.getOrDefault(false)
-        }.toSet()
+        val packagesToSuspend = (toAcquire + ownedNeedingRestore).filterNot(::isPackageSuspended).toSet()
 
         val suspendFailures = suspendPackages(packagesToSuspend)
         owned.addAll(packagesToSuspend - suspendFailures)
@@ -73,6 +72,12 @@ class DeviceOwnerPackageSuspender(context: Context) {
         preferences.getBoolean(KEY_LAST_RECONCILE_SUCCESS, false) &&
             preferences.getLong(KEY_LAST_RECONCILE_AT, 0L) > 0L &&
             preferences.getInt(KEY_LAST_RECONCILE_COUNT, 0) > 0
+
+    private fun isPackageSuspended(packageName: String): Boolean =
+        runCatching {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                packageManager.isPackageSuspended(packageName)
+        }.getOrDefault(false)
 
     private fun suspendPackages(packages: Set<String>): Set<String> {
         if (packages.isEmpty()) return emptySet()
