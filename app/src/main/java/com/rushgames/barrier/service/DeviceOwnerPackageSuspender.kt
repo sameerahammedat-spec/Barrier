@@ -52,6 +52,7 @@ class DeviceOwnerPackageSuspender(context: Context) {
             .putStringSet(KEY_OWNED_PACKAGES, owned)
             .putBoolean(KEY_LAST_RECONCILE_SUCCESS, applied)
             .putLong(KEY_LAST_RECONCILE_AT, System.currentTimeMillis())
+            .putInt(KEY_LAST_RECONCILE_COUNT, owned.size)
             .commit()
 
         return Result.Applied(
@@ -66,14 +67,15 @@ class DeviceOwnerPackageSuspender(context: Context) {
 
     fun hasSuccessfulReconcile(): Boolean =
         preferences.getBoolean(KEY_LAST_RECONCILE_SUCCESS, false) &&
-            preferences.getLong(KEY_LAST_RECONCILE_AT, 0L) > 0L
+            preferences.getLong(KEY_LAST_RECONCILE_AT, 0L) > 0L &&
+            preferences.getInt(KEY_LAST_RECONCILE_COUNT, 0) > 0
 
     private fun suspendPackages(packages: Set<String>): Set<String> {
         if (packages.isEmpty()) return emptySet()
         val failures = mutableSetOf<String>()
         packages.toList().chunked(MAX_BATCH_SIZE).forEach { batch ->
             try {
-                failures += policyManager.setPackagesSuspended(admin, batch.toTypedArray(), true)
+                policyManager.setPackagesSuspended(admin, batch.toTypedArray(), true).forEach(failures::add)
             } catch (error: SecurityException) {
                 Log.e(TAG, "Device Owner permission rejected package suspension", error)
                 failures += batch
@@ -100,7 +102,7 @@ class DeviceOwnerPackageSuspender(context: Context) {
             val present = batch.filter { it in installed }
             if (present.isEmpty()) return@forEach
             try {
-                failures += policyManager.setPackagesSuspended(admin, present.toTypedArray(), false)
+                policyManager.setPackagesSuspended(admin, present.toTypedArray(), false).forEach(failures::add)
             } catch (error: SecurityException) {
                 Log.e(TAG, "Device Owner permission rejected package unsuspension", error)
                 failures += present
@@ -127,6 +129,7 @@ class DeviceOwnerPackageSuspender(context: Context) {
         const val KEY_OWNED_PACKAGES = "owned_packages"
         const val KEY_LAST_RECONCILE_SUCCESS = "last_reconcile_success"
         const val KEY_LAST_RECONCILE_AT = "last_reconcile_at"
+        const val KEY_LAST_RECONCILE_COUNT = "last_reconcile_count"
         const val MAX_BATCH_SIZE = 50
     }
 }
