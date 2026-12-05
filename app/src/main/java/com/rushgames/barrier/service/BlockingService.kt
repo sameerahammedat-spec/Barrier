@@ -219,12 +219,21 @@ class BlockingService : Service() {
                 val blocklistIds = activeSession.blocklistIds.mapNotNull { it.toLongOrNull() }
                 val blocklistPackages = if (blocklistIds.isEmpty()) emptySet() else
                     blocklistRepository.getBlockedPackageNamesForBlocklists(blocklistIds)
-                val installedPackages = packageManager.getInstalledApplications(0).map { info ->
-                    DeviceOwnerSuspensionPlanner.InstalledPackage(
-                        packageName = info.packageName,
-                        isSystemApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-                    )
+                val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_LAUNCHER)
                 }
+                val launchablePackages = packageManager.queryIntentActivities(
+                    launcherIntent,
+                    android.content.pm.PackageManager.MATCH_ALL
+                ).mapNotNull { it.activityInfo?.packageName }.toSet()
+                val installedPackages = packageManager.getInstalledApplications(0)
+                    .filter { it.packageName in launchablePackages }
+                    .map { info ->
+                        DeviceOwnerSuspensionPlanner.InstalledPackage(
+                            packageName = info.packageName,
+                            isSystemApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                        )
+                    }
                 val financialPackages =
                     FinancialAppPackages.defaultPackages + preferences.financialAppExclusions.first()
                 val desiredPackages = DeviceOwnerSuspensionPlanner.plan(
