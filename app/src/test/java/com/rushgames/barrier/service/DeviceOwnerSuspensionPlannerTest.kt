@@ -30,7 +30,7 @@ class DeviceOwnerSuspensionPlannerTest {
         DeviceOwnerSuspensionPlanner.InstalledPackage("com.example.mail", false),
         DeviceOwnerSuspensionPlanner.InstalledPackage("com.example.system", true),
         DeviceOwnerSuspensionPlanner.InstalledPackage("com.rushgames.barrier", false),
-        DeviceOwnerSuspensionPlanner.InstalledPackage("com.example.bank", false)
+        DeviceOwnerSuspensionPlanner.InstalledPackage("com.example.bank", false, isFinancialApp = true)
     )
 
     @Test
@@ -73,6 +73,20 @@ class DeviceOwnerSuspensionPlannerTest {
             now = now
         )
         assertEquals(setOf("com.example.mail"), result)
+    }
+
+    @Test
+    fun financeCategoryAppsAreNeverSuspendedEvenIfExplicitlySelected() {
+        val result = DeviceOwnerSuspensionPlanner.plan(
+            session = activeSession(AppFilterMode.BLOCK_SELECTED, blocked = listOf("com.example.bank")),
+            installedPackages = installed,
+            barrierPackageName = "com.rushgames.barrier",
+            protectedPackages = emptySet(),
+            financialPackages = emptySet(),
+            blocklistPackages = emptySet(),
+            now = now
+        )
+        assertEquals(emptySet<String>(), result)
     }
 
     @Test
