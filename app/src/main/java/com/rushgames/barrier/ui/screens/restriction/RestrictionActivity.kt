@@ -1,12 +1,18 @@
 package com.rushgames.barrier.ui.screens.restriction
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -32,33 +38,91 @@ class RestrictionActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_BLOCKED_APP_NAME = "extra_blocked_app_name"
         private const val EXTRA_REASON = "extra_reason"
+        private const val EXTRA_SOURCE = "extra_restriction_source"
+        private const val ACTION_DISMISS = "com.rushgames.barrier.action.DISMISS_RESTRICTION"
+        const val SOURCE_APP = "app"
+        const val SOURCE_WEBSITE = "website"
 
-        fun start(context: Context, appName: String, reason: String = "Active Barrier Focus Session") {
+        fun start(
+            context: Context,
+            appName: String,
+            reason: String = "Active Barrier Focus Session",
+            source: String = SOURCE_APP
+        ) {
             val intent = Intent(context, RestrictionActivity::class.java).apply {
                 putExtra(EXTRA_BLOCKED_APP_NAME, appName)
                 putExtra(EXTRA_REASON, reason)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
+                putExtra(EXTRA_SOURCE, source)
+                // Reuse the single restriction task. CLEAR_TASK previously destroyed
+                // task history and repeated starts could create visible duplicates.
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION
             }
             context.startActivity(intent)
+        }
+
+        fun dismiss(context: Context, source: String) {
+            context.sendBroadcast(
+                Intent(ACTION_DISMISS)
+                    .setPackage(context.packageName)
+                    .putExtra(EXTRA_SOURCE, source)
+            )
+        }
+    }
+
+    private var displayedAppName by mutableStateOf("This Application")
+    private var displayedReason by mutableStateOf("Active Barrier Focus Session")
+    private var displayedSource: String = SOURCE_APP
+
+    private val dismissReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.getStringExtra(EXTRA_SOURCE) == displayedSource) finish()
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
-        val appName = intent.getStringExtra(EXTRA_BLOCKED_APP_NAME) ?: "This Application"
-        val reason = intent.getStringExtra(EXTRA_REASON) ?: "Active Barrier Focus Session"
+        updateDisplayedContent(intent)
 
         setContent {
             BarrierTheme(darkTheme = true) {
                 RestrictionScreen(
-                    appName = appName,
-                    reason = reason,
+                    appName = displayedAppName,
+                    reason = displayedReason,
                     onGoHome = { goHome() }
                 )
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ContextCompat.registerReceiver(
+            this,
+            dismissReceiver,
+            IntentFilter(ACTION_DISMISS),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
+
+    override fun onStop() {
+        runCatching { unregisterReceiver(dismissReceiver) }
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        updateDisplayedContent(intent)
+    }
+
+    private fun updateDisplayedContent(intent: Intent?) {
+        if (intent == null) return
+        displayedAppName = intent.getStringExtra(EXTRA_BLOCKED_APP_NAME) ?: "This Application"
+        displayedReason = intent.getStringExtra(EXTRA_REASON) ?: "Active Barrier Focus Session"
+        displayedSource = intent.getStringExtra(EXTRA_SOURCE) ?: SOURCE_APP
     }
 
     private fun goHome() {
