@@ -38,6 +38,7 @@ fun PermissionsScreen(
 
 
     var hasUsageStats by remember { mutableStateOf(PermissionManager.hasUsageStatsPermission(context)) }
+    var hasOverlay by remember { mutableStateOf(PermissionManager.hasOverlayPermission(context)) }
     var hasAccessibility by remember { mutableStateOf(PermissionManager.hasAccessibilityPermission(context)) }
     var hasNotificationPolicy by remember { mutableStateOf(PermissionManager.hasNotificationPolicyPermission(context)) }
     var isBatteryIgnored by remember { mutableStateOf(PermissionManager.isBatteryOptimizationIgnored(context)) }
@@ -48,6 +49,7 @@ fun PermissionsScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasUsageStats = PermissionManager.hasUsageStatsPermission(context)
+                hasOverlay = PermissionManager.hasOverlayPermission(context)
                 hasAccessibility = PermissionManager.hasAccessibilityPermission(context)
                 hasNotificationPolicy = PermissionManager.hasNotificationPolicyPermission(context)
                 isBatteryIgnored = PermissionManager.isBatteryOptimizationIgnored(context)
@@ -120,6 +122,16 @@ fun PermissionsScreen(
                     icon = Icons.Default.QueryStats,
                     isGranted = hasUsageStats,
                     onClick = { PermissionManager.openUsageStatsSettings(context) }
+                )
+            }
+
+            item {
+                PermissionCard(
+                    title = "Display over other apps",
+                    description = "Required for app blocking when Accessibility is off. Barrier displays one temporary, full-screen blocking surface only while a blocked app is in front, then removes it when you leave that app. It does not continuously draw over payment or allowed apps. Some financial apps may still have their own policy about apps that hold overlay permission.",
+                    icon = Icons.Default.Shield,
+                    isGranted = hasOverlay,
+                    onClick = { PermissionManager.openOverlaySettings(context) }
                 )
             }
 
