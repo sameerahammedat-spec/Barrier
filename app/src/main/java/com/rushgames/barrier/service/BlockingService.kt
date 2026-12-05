@@ -151,6 +151,7 @@ class BlockingService : Service() {
                 }
                 if (activeSession == null) {
                     deviceOwnerSuspender.releaseAll()
+                    DeviceOwnerSessionExpiryAlarm.cancel(this@BlockingService)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@launch
