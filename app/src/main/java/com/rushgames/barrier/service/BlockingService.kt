@@ -221,7 +221,8 @@ class BlockingService : Service() {
                 val installedPackages = packageManager.getInstalledApplications(0).map { info ->
                     DeviceOwnerSuspensionPlanner.InstalledPackage(
                         packageName = info.packageName,
-                        isSystemApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                        isSystemApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
+                        isFinancialApp = info.category == ApplicationInfo.CATEGORY_FINANCE
                     )
                 }
                 val financialPackages =
