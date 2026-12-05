@@ -27,7 +27,7 @@ class DeviceOwnerPackageSuspender(context: Context) {
             policyManager.isDeviceOwnerApp(appContext.packageName)
 
     @Synchronized
-    fun reconcile(desiredPackages: Set<String>): Result {
+    fun reconcile(desiredPackages: Set<String>, sessionId: Long? = null): Result {
         if (!isDeviceOwner()) return Result.NotDeviceOwner
         val desired = desiredPackages.filter { it.isNotBlank() && it != appContext.packageName }.toSet()
         val owned = preferences.getStringSet(KEY_OWNED_PACKAGES, emptySet()).orEmpty().toMutableSet()
@@ -52,6 +52,7 @@ class DeviceOwnerPackageSuspender(context: Context) {
             .putBoolean(KEY_LAST_RECONCILE_SUCCESS, policyApplied)
             .putLong(KEY_LAST_RECONCILE_AT, System.currentTimeMillis())
             .putInt(KEY_LAST_RECONCILE_COUNT, owned.size)
+            .putLong(KEY_LAST_RECONCILE_SESSION_ID, sessionId ?: NO_SESSION_ID)
             .commit()
         if (!stateSaved) {
             Log.e(TAG, "Could not persist Barrier-owned suspended package state; recovery may require administrator action")
@@ -68,10 +69,11 @@ class DeviceOwnerPackageSuspender(context: Context) {
     @Synchronized
     fun releaseAll(): Result = reconcile(emptySet())
 
-    fun hasSuccessfulReconcile(): Boolean =
+    fun hasSuccessfulReconcile(sessionId: Long): Boolean =
         preferences.getBoolean(KEY_LAST_RECONCILE_SUCCESS, false) &&
             preferences.getLong(KEY_LAST_RECONCILE_AT, 0L) > 0L &&
-            preferences.getInt(KEY_LAST_RECONCILE_COUNT, 0) > 0
+            preferences.getInt(KEY_LAST_RECONCILE_COUNT, 0) > 0 &&
+            preferences.getLong(KEY_LAST_RECONCILE_SESSION_ID, NO_SESSION_ID) == sessionId
 
     private fun isPackageSuspended(packageName: String): Boolean =
         runCatching {
@@ -139,6 +141,8 @@ class DeviceOwnerPackageSuspender(context: Context) {
         const val KEY_LAST_RECONCILE_SUCCESS = "last_reconcile_success"
         const val KEY_LAST_RECONCILE_AT = "last_reconcile_at"
         const val KEY_LAST_RECONCILE_COUNT = "last_reconcile_count"
+        const val KEY_LAST_RECONCILE_SESSION_ID = "last_reconcile_session_id"
+        const val NO_SESSION_ID = -1L
         const val MAX_BATCH_SIZE = 50
     }
 }
