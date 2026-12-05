@@ -58,6 +58,9 @@ class BlockingService : Service() {
     private var lastUsageQueryTimestamp: Long = 0L
     private var lastForegroundEventTimestamp: Long = Long.MIN_VALUE
     private var lastKnownForegroundPackage: String? = null
+    private var lastKnownForegroundClassName: String? = null
+
+    private data class ForegroundApp(val packageName: String, val className: String?)
 
     override fun onCreate() {
         super.onCreate()
@@ -101,6 +104,7 @@ class BlockingService : Service() {
         lastUsageQueryTimestamp = 0L
         lastForegroundEventTimestamp = Long.MIN_VALUE
         lastKnownForegroundPackage = null
+        lastKnownForegroundClassName = null
         lastNotificationRemainingMinute = null
         lastBlockedPkg = null
         lastBlockedTimestamp = 0L
@@ -174,9 +178,18 @@ class BlockingService : Service() {
             lastNotificationRemainingMinute = remainingMinutes
         }
 
-        val foregroundPackage = getForegroundPackageName()
-        if (foregroundPackage.isNullOrBlank() || foregroundPackage == packageName) {
+        val foregroundApp = getForegroundApp()
+        val foregroundPackage = foregroundApp?.packageName
+        if (foregroundPackage.isNullOrBlank()) {
             dismissAppRestriction()
+            return
+        }
+        if (foregroundPackage == packageName) {
+            // The restriction Activity itself belongs to Barrier. Keep it visible
+            // while it is the top activity; dismiss only after another app takes over.
+            if (foregroundApp.className != RestrictionActivity::class.java.name) {
+                dismissAppRestriction()
+            }
             return
         }
 
@@ -267,7 +280,7 @@ class BlockingService : Service() {
         RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_APP)
     }
 
-    private fun getForegroundPackageName(): String? {
+    private fun getForegroundApp(): ForegroundApp? {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val endTime = System.currentTimeMillis()
         // Seed state once from recent history, then query a small overlapping window.
@@ -280,7 +293,7 @@ class BlockingService : Service() {
         }
 
         return try {
-            val events = usm.queryEvents(startTime, endTime) ?: return lastKnownForegroundPackage
+            val events = usm.queryEvents(startTime, endTime) ?: return lastKnownForegroundPackage?.let { ForegroundApp(it, lastKnownForegroundClassName) }
             val event = UsageEvents.Event()
 
             while (events.hasNextEvent()) {
@@ -290,19 +303,22 @@ class BlockingService : Service() {
                         ForegroundUsageEventResolver.isForegroundTransition(event.eventType, Build.VERSION.SDK_INT) -> {
                             lastForegroundEventTimestamp = event.timeStamp
                             lastKnownForegroundPackage = event.packageName
+                            lastKnownForegroundClassName = event.className
                         }
                         ForegroundUsageEventResolver.isBackgroundTransition(event.eventType, Build.VERSION.SDK_INT) &&
                             event.packageName == lastKnownForegroundPackage -> {
                             lastForegroundEventTimestamp = event.timeStamp
                             lastKnownForegroundPackage = null
+                            lastKnownForegroundClassName = null
                         }
                     }
                 }
             }
             lastUsageQueryTimestamp = endTime
-            lastKnownForegroundPackage
+            lastKnownForegroundPackage?.let { ForegroundApp(it, lastKnownForegroundClassName) }
         } catch (cause: SecurityException) {
             lastKnownForegroundPackage = null
+            lastKnownForegroundClassName = null
             lastUsageQueryTimestamp = 0L
             lastForegroundEventTimestamp = Long.MIN_VALUE
             Log.w("BlockingService", "Usage Access was revoked while reading app events", cause)
