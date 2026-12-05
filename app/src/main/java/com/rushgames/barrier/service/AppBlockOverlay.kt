@@ -26,7 +26,7 @@ class AppBlockOverlay(context: Context) {
     private val windowManager =
         appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
-    private var rootView: View? = null
+    @Volatile private var rootView: View? = null
     private var currentPackage: String? = null
 
     val isShowing: Boolean
