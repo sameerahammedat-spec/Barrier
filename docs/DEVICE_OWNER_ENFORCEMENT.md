@@ -12,7 +12,7 @@ This is an advanced, opt-in device-management mode. It is not the same as enabli
 - A normal already-configured phone cannot be silently converted. In practice, plan for a factory reset and complete device provisioning.
 - Device Owner is intended for fully managed/company-owned or dedicated devices. It gives Barrier broad device-management authority. Do not enable it on a primary phone without understanding the consequences.
 - Removing Device Owner is controlled by Android and is not an ordinary in-app toggle. Plan a documented deprovisioning/recovery procedure before testing.
-- This branch adds the DPC provisioning callbacks and package-suspension engine. It does not claim Play Store approval, QR enrollment backend, or OEM compatibility.
+- This branch adds the Android 12+ DPC provisioning callbacks and package-suspension engine. It does not claim Play Store approval, a managed Google Play/Android Management API enrollment backend, or OEM compatibility. Android 8–11 users can use the documented ADB path for development validation; the modern QR callback flow is not implemented for those older versions.
 
 ## Development-only ADB provisioning
 
