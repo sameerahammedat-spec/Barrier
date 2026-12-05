@@ -126,6 +126,7 @@ class BlockingService : Service() {
             if (preferences.storageRecoveryNotice.first() != null || StoredDataRecoveryReporter.hasCorruption) {
                 Log.e("BlockingService", "Session monitoring paused until saved session data is repaired")
                 deviceOwnerSuspender.releaseAll()
+                DeviceOwnerSessionExpiryAlarm.cancel(this@BlockingService)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return@launch
@@ -143,6 +144,7 @@ class BlockingService : Service() {
                 if (StoredDataRecoveryReporter.hasCorruption) {
                     Log.e("BlockingService", "Session rules paused because saved rule data is corrupt")
                     deviceOwnerSuspender.releaseAll()
+                    DeviceOwnerSessionExpiryAlarm.cancel(this@BlockingService)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@launch
@@ -155,6 +157,7 @@ class BlockingService : Service() {
                 }
                 if (activeSession.endTime <= System.currentTimeMillis()) {
                     deviceOwnerSuspender.releaseAll()
+                    DeviceOwnerSessionExpiryAlarm.cancel(this@BlockingService)
                     sessionRepository.completeSession(activeSession.id)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
@@ -179,6 +182,7 @@ class BlockingService : Service() {
 
         if (now > activeSession.endTime) {
             deviceOwnerSuspender.releaseAll()
+            DeviceOwnerSessionExpiryAlarm.cancel(this)
             sessionRepository.completeSession(activeSession.id)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -188,6 +192,7 @@ class BlockingService : Service() {
         if (deviceOwnerSuspender.isDeviceOwner()) {
             if (activeSession.status != SessionStatus.ACTIVE || activeSession.endTime <= now) {
                 deviceOwnerSuspender.releaseAll()
+                DeviceOwnerSessionExpiryAlarm.cancel(this)
                 lastDeviceOwnerSessionId = null
                 lastDeviceOwnerReconcileAt = 0L
                 dismissAppRestriction()
@@ -197,6 +202,9 @@ class BlockingService : Service() {
             // Package enumeration and policy calls are intentionally throttled.
             // A new session is reconciled immediately; installed-app/rule changes
             // are picked up on the next periodic refresh.
+            if (lastDeviceOwnerSessionId != activeSession.id) {
+                DeviceOwnerSessionExpiryAlarm.schedule(this, activeSession.endTime)
+            }
             val needsReconcile = lastDeviceOwnerSessionId != activeSession.id ||
                 now - lastDeviceOwnerReconcileAt >= DEVICE_OWNER_RECONCILE_INTERVAL_MS
             if (needsReconcile) {
@@ -431,6 +439,7 @@ class BlockingService : Service() {
         monitoringJob?.cancel()
         monitoringJob = null
         deviceOwnerSuspender.releaseAll()
+        DeviceOwnerSessionExpiryAlarm.cancel(this)
         lastDeviceOwnerSessionId = null
         lastDeviceOwnerReconcileAt = 0L
         dismissAppRestriction()
