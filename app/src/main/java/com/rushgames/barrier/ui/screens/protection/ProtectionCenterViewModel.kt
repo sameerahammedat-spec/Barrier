@@ -123,7 +123,9 @@ class ProtectionCenterViewModel @Inject constructor(
         overlayPermission.value = PermissionManager.hasOverlayPermission(context)
         val suspender = DeviceOwnerPackageSuspender(context)
         deviceOwnerActive.value = suspender.isDeviceOwner()
-        deviceOwnerEnforcementReady.value = suspender.isDeviceOwner() && suspender.hasSuccessfulReconcile()
+        val currentSessionId = uiState.value.activeSession?.id
+        deviceOwnerEnforcementReady.value = suspender.isDeviceOwner() &&
+            currentSessionId?.let(suspender::hasSuccessfulReconcile) == true
         val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
         accessibilityEnabled.value = manager
             ?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
