@@ -1,6 +1,7 @@
 package com.rushgames.barrier
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,12 +15,36 @@ import com.rushgames.barrier.ui.navigation.BarrierNavHost
 import com.rushgames.barrier.ui.navigation.bottomNavItems
 import com.rushgames.barrier.ui.theme.BarrierTheme
 import dagger.hilt.android.AndroidEntryPoint
+import androidx.lifecycle.lifecycleScope
+import com.rushgames.barrier.data.model.SessionStatus
+import com.rushgames.barrier.data.repository.SessionRepository
+import com.rushgames.barrier.service.BlockingService
+import com.rushgames.barrier.util.DeviceAdminManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var sessionRepository: SessionRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Recover enforcement if the user manually reopens Barrier after Android
+        // force-stopped the app. A force-stop cancels alarms and services.
+        lifecycleScope.launch {
+            val activeSession = withContext(Dispatchers.IO) {
+                sessionRepository.getActiveSessionOnce()
+            }
+            if ((activeSession != null && activeSession.status == SessionStatus.ACTIVE) || DeviceAdminManager.isDeviceOwner(this@MainActivity)) {
+                val serviceIntent = Intent(this@MainActivity, BlockingService::class.java).apply {
+                    action = BlockingService.ACTION_START
+                }
+                runCatching { startForegroundService(serviceIntent) }
+            }
+        }
         setContent {
             BarrierTheme {
                 BarrierApp()

@@ -9,7 +9,9 @@ import com.rushgames.barrier.data.model.Session
 import com.rushgames.barrier.data.datastore.BarrierPreferences
 import com.rushgames.barrier.data.repository.SessionRepository
 import com.rushgames.barrier.service.BarrierAccessibilityService
+import com.rushgames.barrier.service.DeviceOwnerPackageSuspender
 import com.rushgames.barrier.util.PermissionManager
+import com.rushgames.barrier.util.DeviceAdminManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +29,8 @@ data class ProtectionCenterUiState(
     val accessibilityServiceConnected: Boolean = false,
     val usageStatsPermission: Boolean = false,
     val overlayPermission: Boolean = false,
+    val deviceOwnerActive: Boolean = false,
+    val deviceOwnerEnforcementReady: Boolean = false,
     val adultProtectionEnabled: Boolean = false,
     val storageRecoveryNotice: String? = null
 ) {
@@ -60,7 +64,7 @@ data class ProtectionCenterUiState(
 
     val sessionRulesEnforced: Boolean
         get() = sessionIsActive && storageRecoveryNotice == null &&
-            ((usageStatsPermission && overlayPermission && sessionHasAppRules) ||
+            (((if (deviceOwnerActive) deviceOwnerEnforcementReady else usageStatsPermission && overlayPermission) && sessionHasAppRules) ||
                 (accessibilityEnabled && accessibilityServiceConnected && sessionHasWebsiteRules))
 
     val globalAdultFilteringEnforced: Boolean
@@ -76,6 +80,8 @@ class ProtectionCenterViewModel @Inject constructor(
     private val accessibilityEnabled = MutableStateFlow(false)
     private val usageStatsPermission = MutableStateFlow(false)
     private val overlayPermission = MutableStateFlow(false)
+    private val deviceOwnerActive = MutableStateFlow(false)
+    private val deviceOwnerEnforcementReady = MutableStateFlow(false)
     private val sessionClock = flow {
         while (true) {
             emit(Unit)
@@ -87,8 +93,8 @@ class ProtectionCenterViewModel @Inject constructor(
         combine(
             sessionRepository.getActiveSession(),
             accessibilityEnabled,
-            combine(usageStatsPermission, overlayPermission) { usage, overlay ->
-                usage to overlay
+            combine(usageStatsPermission, overlayPermission, deviceOwnerActive, deviceOwnerEnforcementReady) { usage, overlay, owner, ready ->
+                listOf(usage, overlay, owner, ready)
             },
             BarrierAccessibilityService.connectionStatus,
             combine(preferences.adultProtection, preferences.storageRecoveryNotice, sessionClock) { adult, notice, _ ->
@@ -99,8 +105,10 @@ class ProtectionCenterViewModel @Inject constructor(
                 activeSession = session?.takeIf { it.endTime > System.currentTimeMillis() },
                 accessibilityEnabled = isAccessibilityEnabled,
                 accessibilityServiceConnected = isServiceConnected,
-                usageStatsPermission = permissions.first,
-                overlayPermission = permissions.second,
+                usageStatsPermission = permissions[0],
+                overlayPermission = permissions[1],
+                deviceOwnerActive = permissions[2],
+                deviceOwnerEnforcementReady = permissions[3],
                 adultProtectionEnabled = protectionState.first,
                 storageRecoveryNotice = protectionState.second
             )
@@ -113,6 +121,11 @@ class ProtectionCenterViewModel @Inject constructor(
     fun refreshAccessibilityStatus() {
         usageStatsPermission.value = PermissionManager.hasUsageStatsPermission(context)
         overlayPermission.value = PermissionManager.hasOverlayPermission(context)
+        val suspender = DeviceOwnerPackageSuspender(context)
+        deviceOwnerActive.value = suspender.isDeviceOwner()
+        val currentSessionId = uiState.value.activeSession?.id
+        deviceOwnerEnforcementReady.value = suspender.isDeviceOwner() &&
+            currentSessionId?.let(suspender::hasSuccessfulReconcile) == true
         val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
         accessibilityEnabled.value = manager
             ?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)

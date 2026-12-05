@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.rushgames.barrier.util.PermissionManager
+import com.rushgames.barrier.util.DeviceAdminManager
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,6 +38,7 @@ fun PermissionsScreen(
     val context = LocalContext.current
 
 
+    var hasDeviceOwner by remember { mutableStateOf(DeviceAdminManager.isDeviceOwner(context)) }
     var hasUsageStats by remember { mutableStateOf(PermissionManager.hasUsageStatsPermission(context)) }
     var hasOverlay by remember { mutableStateOf(PermissionManager.hasOverlayPermission(context)) }
     var hasAccessibility by remember { mutableStateOf(PermissionManager.hasAccessibilityPermission(context)) }
@@ -48,6 +50,7 @@ fun PermissionsScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                hasDeviceOwner = DeviceAdminManager.isDeviceOwner(context)
                 hasUsageStats = PermissionManager.hasUsageStatsPermission(context)
                 hasOverlay = PermissionManager.hasOverlayPermission(context)
                 hasAccessibility = PermissionManager.hasAccessibilityPermission(context)
@@ -118,9 +121,10 @@ fun PermissionsScreen(
             item {
                 PermissionCard(
                     title = "Usage Access",
-                    description = "May let Barrier detect some foreground app switches. Android can limit or revoke access.",
+                    description = if (hasDeviceOwner) "Not required for app blocking while Device Owner mode is active. Still used by Barrier standard-mode fallback and foreground diagnostics." else "May let Barrier detect some foreground app switches. Android can limit or revoke access.",
                     icon = Icons.Default.QueryStats,
                     isGranted = hasUsageStats,
+                    isOptional = hasDeviceOwner,
                     onClick = { PermissionManager.openUsageStatsSettings(context) }
                 )
             }
@@ -128,9 +132,10 @@ fun PermissionsScreen(
             item {
                 PermissionCard(
                     title = "Display over other apps",
-                    description = "Required for app blocking when Accessibility is off. Barrier displays one temporary, full-screen blocking surface only while a blocked app is in front, then removes it when you leave that app. It does not continuously draw over payment or allowed apps. Some financial apps may still have their own policy about apps that hold overlay permission.",
+                    description = if (hasDeviceOwner) "Not required for app blocking while Device Owner mode is active. This permission is used only by the standard-mode visual blocking fallback." else "Required for app blocking when Accessibility is off. Barrier displays one temporary, full-screen blocking surface only while a blocked app is in front, then removes it when you leave that app. It does not continuously draw over payment or allowed apps. Some financial apps may still have their own policy about apps that hold overlay permission.",
                     icon = Icons.Default.Shield,
                     isGranted = hasOverlay,
+                    isOptional = hasDeviceOwner,
                     onClick = { PermissionManager.openOverlaySettings(context) }
                 )
             }

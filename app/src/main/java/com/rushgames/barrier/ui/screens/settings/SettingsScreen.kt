@@ -32,6 +32,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showDeviceOwnerDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -163,7 +164,7 @@ fun SettingsScreen(
                 icon = Icons.Outlined.AdminPanelSettings,
                 iconTint = BarrierPurple,
                 title = "Usage Access",
-                description = "Required to monitor app usage",
+                description = "Required for standard-mode app monitoring; Device Owner mode uses Android package suspension instead.",
                 onClick = onNavigatePermissions
             )
             SettingsDivider()
@@ -216,9 +217,9 @@ fun SettingsScreen(
             SettingsNavigationRow(
                 icon = Icons.Outlined.AdminPanelSettings,
                 iconTint = BarrierRed,
-                title = "Device Administrator",
-                description = if (DeviceAdminManager.isDeviceAdminActive(context)) "Enabled; does not prevent uninstall on standard devices." else "Optional; does not provide anti-uninstall protection.",
-                onClick = { DeviceAdminManager.openDeviceAdminSettings(context) }
+                title = "Managed Device / Device Owner",
+                description = if (DeviceAdminManager.isDeviceOwner(context)) "Device Owner active — Android package suspension is available." else "Advanced setup; requires Android fully-managed device provisioning.",
+                onClick = { showDeviceOwnerDialog = true }
             )
         }
 
@@ -236,6 +237,44 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(100.dp))
+    }
+
+    if (showDeviceOwnerDialog) {
+        val isDeviceOwner = DeviceAdminManager.isDeviceOwner(context)
+        AlertDialog(
+            onDismissRequest = { showDeviceOwnerDialog = false },
+            title = { Text(if (isDeviceOwner) "Device Owner is active" else "Device Owner setup") },
+            text = {
+                Column {
+                    Text(
+                        if (isDeviceOwner)
+                            "Barrier is registered as the Device Owner. Active sessions can suspend matching third-party apps through Android's package policy API."
+                        else
+                            "This is different from the ordinary Device Administrator permission. Android must provision Barrier as the Device Owner of a fully managed device before package suspension can work."
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Important: provisioning normally requires a factory reset or an eligible new/unprovisioned test device. Device Owner grants broad management control. Do not use this on your primary phone without a recovery plan.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text("Development-only ADB command:", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "adb shell dpm set-device-owner com.rushgames.barrier/.receiver.BarrierDeviceAdminReceiver",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "After setup, verify ownership with: adb shell dumpsys device_policy. Seeing Barrier as an active administrator alone is not enough.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDeviceOwnerDialog = false }) { Text("Close") }
+            }
+        )
     }
 
     // Theme dialog

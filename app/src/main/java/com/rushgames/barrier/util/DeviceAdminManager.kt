@@ -4,12 +4,19 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import com.rushgames.barrier.receiver.BarrierDeviceAdminReceiver
 
 object DeviceAdminManager {
 
     fun getAdminComponent(context: Context): ComponentName {
         return ComponentName(context, BarrierDeviceAdminReceiver::class.java)
+    }
+
+    fun isDeviceOwner(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        return dpm.isDeviceOwnerApp(context.packageName)
     }
 
     fun isDeviceAdminActive(context: Context): Boolean {

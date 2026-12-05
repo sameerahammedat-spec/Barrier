@@ -4,6 +4,7 @@ import android.app.*
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.Intent
 import android.os.IBinder
 import android.os.Build
@@ -43,6 +44,7 @@ class BlockingService : Service() {
         const val NOTIFICATION_ID = 1001
         const val ACTION_START = "ACTION_START"
         const val ACTION_STOP = "ACTION_STOP"
+        private const val DEVICE_OWNER_RECONCILE_INTERVAL_MS = 30_000L
     }
 
     @Inject lateinit var sessionRepository: SessionRepository
@@ -51,6 +53,7 @@ class BlockingService : Service() {
     @Inject lateinit var statsDao: StatsDao
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val deviceOwnerSuspender by lazy(LazyThreadSafetyMode.NONE) { DeviceOwnerPackageSuspender(this) }
     private val protectedPackages by lazy(LazyThreadSafetyMode.NONE) {
         ProtectedAppPackages.resolve(this)
     }
@@ -62,6 +65,8 @@ class BlockingService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val appBlockOverlay by lazy(LazyThreadSafetyMode.NONE) { AppBlockOverlay(this) }
     private var lastNotificationRemainingMinute: Long? = null
+    private var lastDeviceOwnerReconcileAt: Long = 0L
+    private var lastDeviceOwnerSessionId: Long? = null
     private var lastUsageQueryTimestamp: Long = 0L
     private var lastForegroundEventTimestamp: Long = Long.MIN_VALUE
     private var lastKnownForegroundPackage: String? = null
@@ -83,7 +88,7 @@ class BlockingService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_START, null -> {
-                if (!PermissionManager.hasUsageStatsPermission(this)) {
+                if (!deviceOwnerSuspender.isDeviceOwner() && !PermissionManager.hasUsageStatsPermission(this)) {
                     Log.w("BlockingService", "Usage Access is unavailable; stopping app-usage monitoring")
                     stopMonitoringLoop()
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -113,18 +118,22 @@ class BlockingService : Service() {
         lastKnownForegroundPackage = null
         lastKnownForegroundClassName = null
         lastNotificationRemainingMinute = null
+        lastDeviceOwnerReconcileAt = 0L
+        lastDeviceOwnerSessionId = null
         lastBlockedPkg = null
         lastBlockedTimestamp = 0L
         monitoringJob = serviceScope.launch {
             if (preferences.storageRecoveryNotice.first() != null || StoredDataRecoveryReporter.hasCorruption) {
                 Log.e("BlockingService", "Session monitoring paused until saved session data is repaired")
+                deviceOwnerSuspender.releaseAll()
+                DeviceOwnerSessionExpiryAlarm.cancel(this@BlockingService)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return@launch
             }
 
             while (isActive) {
-                if (!PermissionManager.hasUsageStatsPermission(this@BlockingService)) {
+                if (!deviceOwnerSuspender.isDeviceOwner() && !PermissionManager.hasUsageStatsPermission(this@BlockingService)) {
                     Log.w("BlockingService", "Usage Access was revoked; stopping app-usage monitoring")
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
@@ -134,24 +143,38 @@ class BlockingService : Service() {
                 val activeSession = sessionRepository.getActiveSessionOnce()
                 if (StoredDataRecoveryReporter.hasCorruption) {
                     Log.e("BlockingService", "Session rules paused because saved rule data is corrupt")
+                    deviceOwnerSuspender.releaseAll()
+                    DeviceOwnerSessionExpiryAlarm.cancel(this@BlockingService)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@launch
                 }
                 if (activeSession == null) {
+                    deviceOwnerSuspender.releaseAll()
+                    DeviceOwnerSessionExpiryAlarm.cancel(this@BlockingService)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@launch
                 }
                 if (activeSession.endTime <= System.currentTimeMillis()) {
+                    deviceOwnerSuspender.releaseAll()
+                    DeviceOwnerSessionExpiryAlarm.cancel(this@BlockingService)
                     sessionRepository.completeSession(activeSession.id)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@launch
                 }
-                checkForegroundApp(activeSession)
+                try {
+                    checkForegroundApp(activeSession)
+                } catch (error: Exception) {
+                    Log.e("BlockingService", "Session enforcement cycle failed; releasing Barrier-owned package suspensions before retry", error)
+                    deviceOwnerSuspender.releaseAll()
+                    lastDeviceOwnerSessionId = null
+                    lastDeviceOwnerReconcileAt = 0L
+                }
                 if (StoredDataRecoveryReporter.hasCorruption) {
                     Log.e("BlockingService", "Stopping monitoring after a corrupt session value was detected")
+                    deviceOwnerSuspender.releaseAll()
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@launch
@@ -166,9 +189,77 @@ class BlockingService : Service() {
         val now = System.currentTimeMillis()
 
         if (now > activeSession.endTime) {
+            deviceOwnerSuspender.releaseAll()
+            DeviceOwnerSessionExpiryAlarm.cancel(this)
             sessionRepository.completeSession(activeSession.id)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
+            return
+        }
+
+        if (deviceOwnerSuspender.isDeviceOwner()) {
+            if (activeSession.status != SessionStatus.ACTIVE || activeSession.endTime <= now) {
+                deviceOwnerSuspender.releaseAll()
+                DeviceOwnerSessionExpiryAlarm.cancel(this)
+                lastDeviceOwnerSessionId = null
+                lastDeviceOwnerReconcileAt = 0L
+                dismissAppRestriction()
+                return
+            }
+
+            // Package enumeration and policy calls are intentionally throttled.
+            // A new session is reconciled immediately; installed-app/rule changes
+            // are picked up on the next periodic refresh.
+            if (lastDeviceOwnerSessionId != activeSession.id) {
+                DeviceOwnerSessionExpiryAlarm.schedule(this, activeSession.endTime)
+            }
+            val needsReconcile = lastDeviceOwnerSessionId != activeSession.id ||
+                now - lastDeviceOwnerReconcileAt >= DEVICE_OWNER_RECONCILE_INTERVAL_MS
+            if (needsReconcile) {
+                val blocklistIds = activeSession.blocklistIds.mapNotNull { it.toLongOrNull() }
+                val blocklistPackages = if (blocklistIds.isEmpty()) emptySet() else
+                    blocklistRepository.getBlockedPackageNamesForBlocklists(blocklistIds)
+                val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                }
+                val launchablePackages = packageManager.queryIntentActivities(
+                    launcherIntent,
+                    android.content.pm.PackageManager.MATCH_ALL
+                ).mapNotNull { it.activityInfo?.packageName }.toSet()
+                val installedPackages = packageManager.getInstalledApplications(0)
+                    .filter { it.packageName in launchablePackages }
+                    .map { info ->
+                        DeviceOwnerSuspensionPlanner.InstalledPackage(
+                            packageName = info.packageName,
+                            isSystemApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                        )
+                    }
+                val financialPackages =
+                    FinancialAppPackages.defaultPackages + preferences.financialAppExclusions.first()
+                val desiredPackages = DeviceOwnerSuspensionPlanner.plan(
+                    session = activeSession,
+                    installedPackages = installedPackages,
+                    barrierPackageName = packageName,
+                    protectedPackages = protectedPackages,
+                    financialPackages = financialPackages,
+                    blocklistPackages = blocklistPackages,
+                    now = now
+                )
+                when (val result = deviceOwnerSuspender.reconcile(desiredPackages, activeSession.id)) {
+                    DeviceOwnerPackageSuspender.Result.NotDeviceOwner ->
+                        Log.e("BlockingService", "Device Owner status changed; package suspension is unavailable")
+                    is DeviceOwnerPackageSuspender.Result.Applied -> {
+                        if (result.failedToSuspend.isNotEmpty() || result.failedToRelease.isNotEmpty()) {
+                            Log.w("BlockingService", "Device Owner enforcement partial: desired=${desiredPackages.size}, owned=${result.suspendedByBarrier.size}, suspendFailures=${result.failedToSuspend}, releaseFailures=${result.failedToRelease}")
+                        } else {
+                            Log.i("BlockingService", "Device Owner enforcement reconciled: desired=${desiredPackages.size}, suspendedByBarrier=${result.suspendedByBarrier.size}")
+                        }
+                    }
+                }
+                lastDeviceOwnerSessionId = activeSession.id
+                lastDeviceOwnerReconcileAt = now
+            }
+            dismissAppRestriction()
             return
         }
 
@@ -364,6 +455,10 @@ class BlockingService : Service() {
     private fun stopMonitoringLoop() {
         monitoringJob?.cancel()
         monitoringJob = null
+        deviceOwnerSuspender.releaseAll()
+        DeviceOwnerSessionExpiryAlarm.cancel(this)
+        lastDeviceOwnerSessionId = null
+        lastDeviceOwnerReconcileAt = 0L
         dismissAppRestriction()
     }
 
@@ -398,6 +493,7 @@ class BlockingService : Service() {
 
     override fun onDestroy() {
         stopMonitoringLoop()
+        deviceOwnerSuspender.releaseAll()
         serviceScope.cancel()
         super.onDestroy()
     }

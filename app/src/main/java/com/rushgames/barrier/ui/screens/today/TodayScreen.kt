@@ -121,7 +121,7 @@ fun TodayScreen(
         Spacer(Modifier.height(24.dp))
 
         // Permission Warnings
-        if (!uiState.hasUsageStatsPermission) {
+        if (!uiState.hasDeviceOwner && !uiState.hasUsageStatsPermission) {
             PermissionWarningCard(
                 icon = Icons.Outlined.AdminPanelSettings,
                 title = "Usage Access Required",
@@ -132,7 +132,7 @@ fun TodayScreen(
             Spacer(Modifier.height(12.dp))
         }
 
-        if (!uiState.hasOverlayPermission) {
+        if (!uiState.hasDeviceOwner && !uiState.hasOverlayPermission) {
             PermissionWarningCard(
                 icon = Icons.Outlined.Shield,
                 title = "App Blocking Overlay Required",

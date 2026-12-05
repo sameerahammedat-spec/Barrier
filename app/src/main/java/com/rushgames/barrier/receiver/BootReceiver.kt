@@ -7,6 +7,8 @@ import android.util.Log
 import com.rushgames.barrier.data.model.SessionStatus
 import com.rushgames.barrier.data.repository.SessionRepository
 import com.rushgames.barrier.service.BlockingService
+import com.rushgames.barrier.service.DeviceOwnerPackageSuspender
+import com.rushgames.barrier.service.DeviceOwnerSessionExpiryAlarm
 import com.rushgames.barrier.util.PermissionManager
 import com.rushgames.barrier.worker.SessionExpirationWorker
 import dagger.hilt.android.AndroidEntryPoint
@@ -36,7 +38,7 @@ class BootReceiver : BroadcastReceiver() {
                     val remainingMs = activeSession.endTime - now
                     SessionExpirationWorker.scheduleExpiration(context, activeSession.id, remainingMs)
 
-                    if (PermissionManager.hasUsageStatsPermission(context)) {
+                    if (PermissionManager.hasUsageStatsPermission(context) || DeviceOwnerPackageSuspender(context).isDeviceOwner()) {
                         runCatching {
                             val serviceIntent = Intent(context, BlockingService::class.java).apply {
                                 setAction(BlockingService.ACTION_START)
@@ -49,6 +51,10 @@ class BootReceiver : BroadcastReceiver() {
                         Log.w("BarrierBoot", "Usage Access is not granted; app-usage monitoring was not restarted")
                     }
 
+                } else {
+                    DeviceOwnerPackageSuspender(context).releaseAll()
+                    DeviceOwnerSessionExpiryAlarm.cancel(context)
+                    Log.i("BarrierBoot", "No active session; released any stale Barrier-owned package suspensions")
                 }
             } catch (error: Exception) {
                 Log.e("BarrierBoot", "Error restoring active session on boot", error)
