@@ -41,7 +41,9 @@ class DeviceOwnerSessionExpiryReceiver : BroadcastReceiver() {
                     Log.i(TAG, "Session expired or inactive; released Barrier-owned package suspensions")
                 }
             } catch (error: Exception) {
-                Log.e(TAG, "Expiry recovery failed; package suspensions may remain", error)
+                Log.e(TAG, "Expiry recovery failed; attempting fail-open release", error)
+                runCatching { DeviceOwnerPackageSuspender(context).releaseAll() }
+                    .onFailure { Log.e(TAG, "Fail-open package release also failed", it) }
             } finally {
                 pending.finish()
             }
