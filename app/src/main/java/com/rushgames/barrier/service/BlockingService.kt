@@ -44,6 +44,7 @@ class BlockingService : Service() {
         const val NOTIFICATION_ID = 1001
         const val ACTION_START = "ACTION_START"
         const val ACTION_STOP = "ACTION_STOP"
+        private const val DEVICE_OWNER_RECONCILE_INTERVAL_MS = 30_000L
     }
 
     @Inject lateinit var sessionRepository: SessionRepository
@@ -64,6 +65,8 @@ class BlockingService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val appBlockOverlay by lazy(LazyThreadSafetyMode.NONE) { AppBlockOverlay(this) }
     private var lastNotificationRemainingMinute: Long? = null
+    private var lastDeviceOwnerReconcileAt: Long = 0L
+    private var lastDeviceOwnerSessionId: Long? = null
     private var lastUsageQueryTimestamp: Long = 0L
     private var lastForegroundEventTimestamp: Long = Long.MIN_VALUE
     private var lastKnownForegroundPackage: String? = null
@@ -115,6 +118,8 @@ class BlockingService : Service() {
         lastKnownForegroundPackage = null
         lastKnownForegroundClassName = null
         lastNotificationRemainingMinute = null
+        lastDeviceOwnerReconcileAt = 0L
+        lastDeviceOwnerSessionId = null
         lastBlockedPkg = null
         lastBlockedTimestamp = 0L
         monitoringJob = serviceScope.launch {
@@ -173,6 +178,7 @@ class BlockingService : Service() {
         val now = System.currentTimeMillis()
 
         if (now > activeSession.endTime) {
+            deviceOwnerSuspender.releaseAll()
             sessionRepository.completeSession(activeSession.id)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -182,39 +188,51 @@ class BlockingService : Service() {
         if (deviceOwnerSuspender.isDeviceOwner()) {
             if (activeSession.status != SessionStatus.ACTIVE || activeSession.endTime <= now) {
                 deviceOwnerSuspender.releaseAll()
+                lastDeviceOwnerSessionId = null
+                lastDeviceOwnerReconcileAt = 0L
                 dismissAppRestriction()
                 return
             }
-            val blocklistIds = activeSession.blocklistIds.mapNotNull { it.toLongOrNull() }
-            val blocklistPackages = if (blocklistIds.isEmpty()) emptySet() else
-                blocklistRepository.getBlockedPackageNamesForBlocklists(blocklistIds)
-            val installedPackages = packageManager.getInstalledApplications(0).map { info ->
-                DeviceOwnerSuspensionPlanner.InstalledPackage(
-                    packageName = info.packageName,
-                    isSystemApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+
+            // Package enumeration and policy calls are intentionally throttled.
+            // A new session is reconciled immediately; installed-app/rule changes
+            // are picked up on the next periodic refresh.
+            val needsReconcile = lastDeviceOwnerSessionId != activeSession.id ||
+                now - lastDeviceOwnerReconcileAt >= DEVICE_OWNER_RECONCILE_INTERVAL_MS
+            if (needsReconcile) {
+                val blocklistIds = activeSession.blocklistIds.mapNotNull { it.toLongOrNull() }
+                val blocklistPackages = if (blocklistIds.isEmpty()) emptySet() else
+                    blocklistRepository.getBlockedPackageNamesForBlocklists(blocklistIds)
+                val installedPackages = packageManager.getInstalledApplications(0).map { info ->
+                    DeviceOwnerSuspensionPlanner.InstalledPackage(
+                        packageName = info.packageName,
+                        isSystemApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                    )
+                }
+                val financialPackages =
+                    FinancialAppPackages.defaultPackages + preferences.financialAppExclusions.first()
+                val desiredPackages = DeviceOwnerSuspensionPlanner.plan(
+                    session = activeSession,
+                    installedPackages = installedPackages,
+                    barrierPackageName = packageName,
+                    protectedPackages = protectedPackages,
+                    financialPackages = financialPackages,
+                    blocklistPackages = blocklistPackages,
+                    now = now
                 )
-            }
-            val financialPackages =
-                FinancialAppPackages.defaultPackages + preferences.financialAppExclusions.first()
-            val desiredPackages = DeviceOwnerSuspensionPlanner.plan(
-                session = activeSession,
-                installedPackages = installedPackages,
-                barrierPackageName = packageName,
-                protectedPackages = protectedPackages,
-                financialPackages = financialPackages,
-                blocklistPackages = blocklistPackages,
-                now = now
-            )
-            when (val result = deviceOwnerSuspender.reconcile(desiredPackages)) {
-                DeviceOwnerPackageSuspender.Result.NotDeviceOwner ->
-                    Log.e("BlockingService", "Device Owner status changed; package suspension is unavailable")
-                is DeviceOwnerPackageSuspender.Result.Applied -> {
-                    if (result.failedToSuspend.isNotEmpty() || result.failedToRelease.isNotEmpty()) {
-                        Log.w("BlockingService", "Device Owner enforcement partial: desired=${desiredPackages.size}, owned=${result.suspendedByBarrier.size}, suspendFailures=${result.failedToSuspend}, releaseFailures=${result.failedToRelease}")
-                    } else {
-                        Log.i("BlockingService", "Device Owner enforcement reconciled: desired=${desiredPackages.size}, suspendedByBarrier=${result.suspendedByBarrier.size}")
+                when (val result = deviceOwnerSuspender.reconcile(desiredPackages)) {
+                    DeviceOwnerPackageSuspender.Result.NotDeviceOwner ->
+                        Log.e("BlockingService", "Device Owner status changed; package suspension is unavailable")
+                    is DeviceOwnerPackageSuspender.Result.Applied -> {
+                        if (result.failedToSuspend.isNotEmpty() || result.failedToRelease.isNotEmpty()) {
+                            Log.w("BlockingService", "Device Owner enforcement partial: desired=${desiredPackages.size}, owned=${result.suspendedByBarrier.size}, suspendFailures=${result.failedToSuspend}, releaseFailures=${result.failedToRelease}")
+                        } else {
+                            Log.i("BlockingService", "Device Owner enforcement reconciled: desired=${desiredPackages.size}, suspendedByBarrier=${result.suspendedByBarrier.size}")
+                        }
                     }
                 }
+                lastDeviceOwnerSessionId = activeSession.id
+                lastDeviceOwnerReconcileAt = now
             }
             dismissAppRestriction()
             return
@@ -413,6 +431,8 @@ class BlockingService : Service() {
         monitoringJob?.cancel()
         monitoringJob = null
         deviceOwnerSuspender.releaseAll()
+        lastDeviceOwnerSessionId = null
+        lastDeviceOwnerReconcileAt = 0L
         dismissAppRestriction()
     }
 
