@@ -6,9 +6,11 @@ import android.os.Build
 /**
  * Maps foreground/background lifecycle events across Android versions.
  *
- * API 29+ exposes ACTIVITY_RESUMED/ACTIVITY_PAUSED. API 26–28 expose
- * MOVE_TO_FOREGROUND/MOVE_TO_BACKGROUND. Android currently aliases these
- * event values, but keeping the API-aware mapping documents the contract.
+ * On Android 10+, PAUSED is an activity-level transition, not necessarily a
+ * package-level transition. An app can resume a replacement Activity before
+ * the previous Activity reports PAUSED. Only let a matching Activity clear
+ * the foreground state; otherwise rapid transitions inside one app can make
+ * UsageStats enforcement lose the package that is actually on screen.
  */
 object ForegroundUsageEventResolver {
     fun isForegroundTransition(eventType: Int, sdkInt: Int): Boolean =
@@ -24,4 +26,22 @@ object ForegroundUsageEventResolver {
         } else {
             eventType == UsageEvents.Event.MOVE_TO_BACKGROUND
         }
+
+    /**
+     * A delayed PAUSED event from an older Activity must not clear a newer
+     * resumed Activity belonging to the same package.
+     *
+     * Some OEM event records omit className. In that case, retain the legacy
+     * package-level comparison rather than making foreground state immortal.
+     */
+    fun shouldClearForeground(
+        currentPackage: String?,
+        currentClassName: String?,
+        eventPackage: String?,
+        eventClassName: String?
+    ): Boolean {
+        if (currentPackage.isNullOrBlank() || eventPackage != currentPackage) return false
+        if (currentClassName.isNullOrBlank() || eventClassName.isNullOrBlank()) return true
+        return eventClassName == currentClassName
+    }
 }
