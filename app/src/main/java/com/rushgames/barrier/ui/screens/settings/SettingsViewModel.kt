@@ -20,7 +20,6 @@ data class SettingsUiState(
     val currentUser: User? = null,
     val syncMessage: String? = null,
     val storageRecoveryNotice: String? = null,
-    val financialAppExclusions: Set<String> = emptySet()
 )
 
 @HiltViewModel
@@ -42,22 +41,20 @@ class SettingsViewModel @Inject constructor(
             ) { theme, strict, adult ->
                 Triple(theme, strict, adult)
             }
-            val accountAndExclusionSettings = combine(
+            val accountSettings = combine(
                 authRepository.currentUser,
-                prefs.storageRecoveryNotice,
-                prefs.financialAppExclusions
-            ) { user, recoveryNotice, financialExclusions ->
-                Triple(user, recoveryNotice, financialExclusions)
+                prefs.storageRecoveryNotice
+            ) { user, recoveryNotice ->
+                Pair(user, recoveryNotice)
             }
 
-            combine(visualAndProtectionSettings, accountAndExclusionSettings) { settings, account ->
+            combine(visualAndProtectionSettings, accountSettings) { settings, account ->
                 SettingsUiState(
                     theme = settings.first,
                     strictModeGlobal = settings.second,
                     adultProtection = settings.third,
                     currentUser = account.first,
                     storageRecoveryNotice = account.second,
-                    financialAppExclusions = account.third
                 )
             }.collect { _uiState.value = it }
         }
@@ -73,12 +70,6 @@ class SettingsViewModel @Inject constructor(
     }
     fun toggleStrictMode() = viewModelScope.launch { prefs.setStrictModeGlobal(!_uiState.value.strictModeGlobal) }
     fun toggleAdultProtection() = viewModelScope.launch { prefs.setAdultProtection(!_uiState.value.adultProtection) }
-
-    fun toggleFinancialAppExclusion(packageName: String) = viewModelScope.launch {
-        val current = _uiState.value.financialAppExclusions
-        val updated = if (packageName in current) current - packageName else current + packageName
-        prefs.setFinancialAppExclusions(updated)
-    }
 
     fun syncCloudData() {
         val user = _uiState.value.currentUser ?: return
