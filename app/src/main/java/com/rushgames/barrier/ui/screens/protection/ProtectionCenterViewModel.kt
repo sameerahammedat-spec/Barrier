@@ -26,6 +26,7 @@ data class ProtectionCenterUiState(
     val accessibilityEnabled: Boolean = false,
     val accessibilityServiceConnected: Boolean = false,
     val usageStatsPermission: Boolean = false,
+    val overlayPermission: Boolean = false,
     val adultProtectionEnabled: Boolean = false,
     val storageRecoveryNotice: String? = null
 ) {
@@ -59,7 +60,7 @@ data class ProtectionCenterUiState(
 
     val sessionRulesEnforced: Boolean
         get() = sessionIsActive && storageRecoveryNotice == null &&
-            ((usageStatsPermission && sessionHasAppRules) ||
+            ((usageStatsPermission && overlayPermission && sessionHasAppRules) ||
                 (accessibilityEnabled && accessibilityServiceConnected && sessionHasWebsiteRules))
 
     val globalAdultFilteringEnforced: Boolean
@@ -74,6 +75,7 @@ class ProtectionCenterViewModel @Inject constructor(
 ) : ViewModel() {
     private val accessibilityEnabled = MutableStateFlow(false)
     private val usageStatsPermission = MutableStateFlow(false)
+    private val overlayPermission = MutableStateFlow(false)
     private val sessionClock = flow {
         while (true) {
             emit(Unit)
@@ -85,17 +87,20 @@ class ProtectionCenterViewModel @Inject constructor(
         combine(
             sessionRepository.getActiveSession(),
             accessibilityEnabled,
-            usageStatsPermission,
+            combine(usageStatsPermission, overlayPermission) { usage, overlay ->
+                usage to overlay
+            },
             BarrierAccessibilityService.connectionStatus,
             combine(preferences.adultProtection, preferences.storageRecoveryNotice, sessionClock) { adult, notice, _ ->
                 adult to notice
             }
-        ) { session, isAccessibilityEnabled, hasUsageStats, isServiceConnected, protectionState ->
+        ) { session, isAccessibilityEnabled, permissions, isServiceConnected, protectionState ->
             ProtectionCenterUiState(
                 activeSession = session?.takeIf { it.endTime > System.currentTimeMillis() },
                 accessibilityEnabled = isAccessibilityEnabled,
                 accessibilityServiceConnected = isServiceConnected,
-                usageStatsPermission = hasUsageStats,
+                usageStatsPermission = permissions.first,
+                overlayPermission = permissions.second,
                 adultProtectionEnabled = protectionState.first,
                 storageRecoveryNotice = protectionState.second
             )
@@ -107,6 +112,7 @@ class ProtectionCenterViewModel @Inject constructor(
 
     fun refreshAccessibilityStatus() {
         usageStatsPermission.value = PermissionManager.hasUsageStatsPermission(context)
+        overlayPermission.value = PermissionManager.hasOverlayPermission(context)
         val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
         accessibilityEnabled.value = manager
             ?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
