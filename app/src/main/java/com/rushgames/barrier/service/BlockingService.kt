@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.rushgames.barrier.MainActivity
@@ -30,6 +32,7 @@ import com.rushgames.barrier.util.PermissionManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -55,6 +58,9 @@ class BlockingService : Service() {
 
     private var lastBlockedPkg: String? = null
     private var lastBlockedTimestamp: Long = 0
+    private var lastOverlayPermissionWarningAt: Long = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val appBlockOverlay by lazy(LazyThreadSafetyMode.NONE) { AppBlockOverlay(this) }
     private var lastNotificationRemainingMinute: Long? = null
     private var lastUsageQueryTimestamp: Long = 0L
     private var lastForegroundEventTimestamp: Long = Long.MIN_VALUE
@@ -254,36 +260,46 @@ class BlockingService : Service() {
     }
 
     private suspend fun triggerBlock(pkg: String, label: String, reason: String, sessionId: Long) {
-        if (lastBlockedPkg == pkg) return
+        val isNewBlockedApp = lastBlockedPkg != pkg
         lastBlockedPkg = pkg
         lastBlockedTimestamp = System.currentTimeMillis()
 
-        runCatching {
-            statsDao.insertBlockedAttempt(
-                BlockedAttempt(
-                    sessionId = sessionId,
-                    type = AttemptType.APP,
-                    packageNameOrDomain = pkg,
-                    displayName = label
+        if (isNewBlockedApp) {
+            runCatching {
+                statsDao.insertBlockedAttempt(
+                    BlockedAttempt(
+                        sessionId = sessionId,
+                        type = AttemptType.APP,
+                        packageNameOrDomain = pkg,
+                        displayName = label
+                    )
                 )
-            )
-        }.onFailure { Log.e("BlockingService", "Could not save blocked app attempt", it) }
+            }.onFailure { Log.e("BlockingService", "Could not save blocked app attempt", it) }
+        }
 
-        runCatching {
-            RestrictionActivity.start(
-                applicationContext,
-                label,
-                reason,
-                RestrictionActivity.SOURCE_APP
-            )
-        }.onFailure { Log.e("BlockingService", "Could not show app restriction screen", it) }
+        val displayed = withContext(Dispatchers.Main.immediate) {
+            appBlockOverlay.show(label, reason, pkg)
+        }
+        if (!displayed) {
+            val now = System.currentTimeMillis()
+            if (now - lastOverlayPermissionWarningAt >= 60_000L) {
+                lastOverlayPermissionWarningAt = now
+                Log.e(
+                    "BlockingService",
+                    "Cannot enforce app block for $pkg: Display over other apps permission is missing or overlay was rejected"
+                )
+                getSystemService(NotificationManager::class.java)?.notify(
+                    NOTIFICATION_ID,
+                    buildNotification("App blocking needs Display over other apps permission")
+                )
+            }
+        }
     }
 
     private fun dismissAppRestriction() {
-        if (lastBlockedPkg == null) return
         lastBlockedPkg = null
         lastBlockedTimestamp = 0L
-        RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_APP)
+        mainHandler.post { appBlockOverlay.dismiss() }
     }
 
     private fun getForegroundApp(): ForegroundApp? {
