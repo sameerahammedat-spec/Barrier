@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import com.rushgames.barrier.data.model.SessionStatus
 import com.rushgames.barrier.data.repository.SessionRepository
 import com.rushgames.barrier.service.BlockingService
+import com.rushgames.barrier.util.DeviceAdminManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,7 +38,7 @@ class MainActivity : ComponentActivity() {
             val activeSession = withContext(Dispatchers.IO) {
                 sessionRepository.getActiveSessionOnce()
             }
-            if (activeSession != null && activeSession.status == SessionStatus.ACTIVE) {
+            if ((activeSession != null && activeSession.status == SessionStatus.ACTIVE) || DeviceAdminManager.isDeviceOwner(this@MainActivity)) {
                 val serviceIntent = Intent(this@MainActivity, BlockingService::class.java).apply {
                     action = BlockingService.ACTION_START
                 }
