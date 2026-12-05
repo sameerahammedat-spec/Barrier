@@ -10,6 +10,7 @@ import com.rushgames.barrier.data.repository.BlocklistRepository
 import com.rushgames.barrier.data.repository.SessionRepository
 import com.rushgames.barrier.util.ProtectedAppPackages
 import com.rushgames.barrier.util.FinancialAppPackages
+import com.rushgames.barrier.util.DeviceAdminManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.*
@@ -70,6 +71,7 @@ class CreateSessionViewModel @Inject constructor(
             val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
                 addCategory(android.content.Intent.CATEGORY_LAUNCHER)
             }
+            val deviceOwnerMode = DeviceAdminManager.isDeviceOwner(context)
             val protectedPackages = ProtectedAppPackages.resolve(context) + FinancialAppPackages.defaultPackages + preferences.financialAppExclusions.first()
             val apps = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
                 .map { ri ->
@@ -82,6 +84,7 @@ class CreateSessionViewModel @Inject constructor(
                     )
                 }
                 .filterNot { SessionAppRuleEvaluator.isProtectedPackage(it.packageName, context.packageName, protectedPackages) }
+                .filterNot { deviceOwnerMode && it.isSystemApp }
                 .sortedBy { it.appName }
                 .distinctBy { it.packageName }
             _uiState.update { it.copy(installedApps = apps) }
