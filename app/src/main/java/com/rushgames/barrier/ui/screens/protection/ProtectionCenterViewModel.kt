@@ -10,6 +10,7 @@ import com.rushgames.barrier.data.datastore.BarrierPreferences
 import com.rushgames.barrier.data.repository.SessionRepository
 import com.rushgames.barrier.service.BarrierAccessibilityService
 import com.rushgames.barrier.util.PermissionManager
+import com.rushgames.barrier.util.DeviceAdminManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,7 @@ data class ProtectionCenterUiState(
     val accessibilityServiceConnected: Boolean = false,
     val usageStatsPermission: Boolean = false,
     val overlayPermission: Boolean = false,
+    val deviceOwnerActive: Boolean = false,
     val adultProtectionEnabled: Boolean = false,
     val storageRecoveryNotice: String? = null
 ) {
@@ -60,7 +62,8 @@ data class ProtectionCenterUiState(
 
     val sessionRulesEnforced: Boolean
         get() = sessionIsActive && storageRecoveryNotice == null &&
-            ((usageStatsPermission && overlayPermission && sessionHasAppRules) ||
+            ((deviceOwnerActive && sessionHasAppRules) ||
+                (usageStatsPermission && overlayPermission && sessionHasAppRules) ||
                 (accessibilityEnabled && accessibilityServiceConnected && sessionHasWebsiteRules))
 
     val globalAdultFilteringEnforced: Boolean
@@ -76,6 +79,7 @@ class ProtectionCenterViewModel @Inject constructor(
     private val accessibilityEnabled = MutableStateFlow(false)
     private val usageStatsPermission = MutableStateFlow(false)
     private val overlayPermission = MutableStateFlow(false)
+    private val deviceOwnerActive = MutableStateFlow(false)
     private val sessionClock = flow {
         while (true) {
             emit(Unit)
@@ -87,8 +91,8 @@ class ProtectionCenterViewModel @Inject constructor(
         combine(
             sessionRepository.getActiveSession(),
             accessibilityEnabled,
-            combine(usageStatsPermission, overlayPermission) { usage, overlay ->
-                usage to overlay
+            combine(usageStatsPermission, overlayPermission, deviceOwnerActive) { usage, overlay, owner ->
+                Triple(usage, overlay, owner)
             },
             BarrierAccessibilityService.connectionStatus,
             combine(preferences.adultProtection, preferences.storageRecoveryNotice, sessionClock) { adult, notice, _ ->
@@ -101,6 +105,7 @@ class ProtectionCenterViewModel @Inject constructor(
                 accessibilityServiceConnected = isServiceConnected,
                 usageStatsPermission = permissions.first,
                 overlayPermission = permissions.second,
+                deviceOwnerActive = permissions.third,
                 adultProtectionEnabled = protectionState.first,
                 storageRecoveryNotice = protectionState.second
             )
@@ -113,6 +118,7 @@ class ProtectionCenterViewModel @Inject constructor(
     fun refreshAccessibilityStatus() {
         usageStatsPermission.value = PermissionManager.hasUsageStatsPermission(context)
         overlayPermission.value = PermissionManager.hasOverlayPermission(context)
+        deviceOwnerActive.value = DeviceAdminManager.isDeviceOwner(context)
         val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
         accessibilityEnabled.value = manager
             ?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
