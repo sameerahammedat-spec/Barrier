@@ -24,6 +24,7 @@ import com.rushgames.barrier.data.model.WebsiteFilterMode
 import com.rushgames.barrier.data.repository.BlocklistRepository
 import com.rushgames.barrier.data.repository.SessionRepository
 import com.rushgames.barrier.util.ProtectedAppPackages
+import com.rushgames.barrier.util.FinancialAppPackages
 import com.rushgames.barrier.ui.screens.restriction.RestrictionActivity
 import com.rushgames.barrier.util.PermissionManager
 import dagger.hilt.android.AndroidEntryPoint
@@ -198,7 +199,9 @@ class BlockingService : Service() {
 
         // Financial exclusions are internal safeguards. Never apply Barrier rules
         // to these apps, and remove any app-block screen before the payment app opens.
-        if (foregroundPackage in preferences.financialAppExclusions.first()) {
+        val protectedFinancialPackages =
+            FinancialAppPackages.defaultPackages + preferences.financialAppExclusions.first()
+        if (foregroundPackage in protectedFinancialPackages) {
             dismissAppRestriction()
             return
         }
