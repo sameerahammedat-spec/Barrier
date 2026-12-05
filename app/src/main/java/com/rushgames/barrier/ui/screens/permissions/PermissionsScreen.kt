@@ -124,6 +124,7 @@ fun PermissionsScreen(
                     description = if (hasDeviceOwner) "Not required for app blocking while Device Owner mode is active. Still used by Barrier standard-mode fallback and foreground diagnostics." else "May let Barrier detect some foreground app switches. Android can limit or revoke access.",
                     icon = Icons.Default.QueryStats,
                     isGranted = hasUsageStats,
+                    isOptional = hasDeviceOwner,
                     onClick = { PermissionManager.openUsageStatsSettings(context) }
                 )
             }
@@ -134,6 +135,7 @@ fun PermissionsScreen(
                     description = if (hasDeviceOwner) "Not required for app blocking while Device Owner mode is active. This permission is used only by the standard-mode visual blocking fallback." else "Required for app blocking when Accessibility is off. Barrier displays one temporary, full-screen blocking surface only while a blocked app is in front, then removes it when you leave that app. It does not continuously draw over payment or allowed apps. Some financial apps may still have their own policy about apps that hold overlay permission.",
                     icon = Icons.Default.Shield,
                     isGranted = hasOverlay,
+                    isOptional = hasDeviceOwner,
                     onClick = { PermissionManager.openOverlaySettings(context) }
                 )
             }
