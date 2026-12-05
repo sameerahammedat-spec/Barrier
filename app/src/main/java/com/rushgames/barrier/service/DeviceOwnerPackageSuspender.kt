@@ -47,13 +47,17 @@ class DeviceOwnerPackageSuspender(context: Context) {
 
         val suspendFailures = suspendPackages(packagesToSuspend)
         owned.addAll(packagesToSuspend - suspendFailures)
-        val applied = suspendFailures.isEmpty() && releaseFailures.isEmpty()
-        preferences.edit()
+        val policyApplied = suspendFailures.isEmpty() && releaseFailures.isEmpty()
+        val stateSaved = preferences.edit()
             .putStringSet(KEY_OWNED_PACKAGES, owned)
-            .putBoolean(KEY_LAST_RECONCILE_SUCCESS, applied)
+            .putBoolean(KEY_LAST_RECONCILE_SUCCESS, policyApplied)
             .putLong(KEY_LAST_RECONCILE_AT, System.currentTimeMillis())
             .putInt(KEY_LAST_RECONCILE_COUNT, owned.size)
             .commit()
+        if (!stateSaved) {
+            Log.e(TAG, "Could not persist Barrier-owned suspended package state; recovery may require administrator action")
+            preferences.edit().putBoolean(KEY_LAST_RECONCILE_SUCCESS, false).apply()
+        }
 
         return Result.Applied(
             suspendedByBarrier = owned.toSet(),
