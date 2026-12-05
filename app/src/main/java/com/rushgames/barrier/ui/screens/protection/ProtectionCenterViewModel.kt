@@ -64,8 +64,7 @@ data class ProtectionCenterUiState(
 
     val sessionRulesEnforced: Boolean
         get() = sessionIsActive && storageRecoveryNotice == null &&
-            ((deviceOwnerActive && deviceOwnerEnforcementReady && sessionHasAppRules) ||
-                (usageStatsPermission && overlayPermission && sessionHasAppRules) ||
+            (((if (deviceOwnerActive) deviceOwnerEnforcementReady else usageStatsPermission && overlayPermission) && sessionHasAppRules) ||
                 (accessibilityEnabled && accessibilityServiceConnected && sessionHasWebsiteRules))
 
     val globalAdultFilteringEnforced: Boolean
@@ -106,8 +105,8 @@ class ProtectionCenterViewModel @Inject constructor(
                 activeSession = session?.takeIf { it.endTime > System.currentTimeMillis() },
                 accessibilityEnabled = isAccessibilityEnabled,
                 accessibilityServiceConnected = isServiceConnected,
-                usageStatsPermission = permissions.first,
-                overlayPermission = permissions.second,
+                usageStatsPermission = permissions[0],
+                overlayPermission = permissions[1],
                 deviceOwnerActive = permissions[2],
                 deviceOwnerEnforcementReady = permissions[3],
                 adultProtectionEnabled = protectionState.first,
