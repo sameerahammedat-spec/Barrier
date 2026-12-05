@@ -8,6 +8,7 @@ import com.rushgames.barrier.data.model.SessionStatus
 import com.rushgames.barrier.data.repository.SessionRepository
 import com.rushgames.barrier.service.BlockingService
 import com.rushgames.barrier.service.DeviceOwnerPackageSuspender
+import com.rushgames.barrier.service.DeviceOwnerSessionExpiryAlarm
 import com.rushgames.barrier.util.PermissionManager
 import com.rushgames.barrier.worker.SessionExpirationWorker
 import dagger.hilt.android.AndroidEntryPoint
@@ -52,6 +53,7 @@ class BootReceiver : BroadcastReceiver() {
 
                 } else {
                     DeviceOwnerPackageSuspender(context).releaseAll()
+                    DeviceOwnerSessionExpiryAlarm.cancel(context)
                     Log.i("BarrierBoot", "No active session; released any stale Barrier-owned package suspensions")
                 }
             } catch (error: Exception) {
