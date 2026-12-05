@@ -164,7 +164,7 @@ fun SettingsScreen(
                 icon = Icons.Outlined.AdminPanelSettings,
                 iconTint = BarrierPurple,
                 title = "Usage Access",
-                description = "Required to monitor app usage",
+                description = "Required for standard-mode app monitoring; Device Owner mode uses Android package suspension instead.",
                 onClick = onNavigatePermissions
             )
             SettingsDivider()
