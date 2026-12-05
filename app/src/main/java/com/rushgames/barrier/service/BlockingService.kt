@@ -24,6 +24,7 @@ import com.rushgames.barrier.data.model.WebsiteFilterMode
 import com.rushgames.barrier.data.repository.BlocklistRepository
 import com.rushgames.barrier.data.repository.SessionRepository
 import com.rushgames.barrier.util.ProtectedAppPackages
+import com.rushgames.barrier.util.FinancialAppPackages
 import com.rushgames.barrier.ui.screens.restriction.RestrictionActivity
 import com.rushgames.barrier.util.PermissionManager
 import dagger.hilt.android.AndroidEntryPoint
@@ -58,6 +59,9 @@ class BlockingService : Service() {
     private var lastUsageQueryTimestamp: Long = 0L
     private var lastForegroundEventTimestamp: Long = Long.MIN_VALUE
     private var lastKnownForegroundPackage: String? = null
+    private var lastKnownForegroundClassName: String? = null
+
+    private data class ForegroundApp(val packageName: String, val className: String?)
 
     override fun onCreate() {
         super.onCreate()
@@ -101,6 +105,7 @@ class BlockingService : Service() {
         lastUsageQueryTimestamp = 0L
         lastForegroundEventTimestamp = Long.MIN_VALUE
         lastKnownForegroundPackage = null
+        lastKnownForegroundClassName = null
         lastNotificationRemainingMinute = null
         lastBlockedPkg = null
         lastBlockedTimestamp = 0L
@@ -161,7 +166,10 @@ class BlockingService : Service() {
             return
         }
 
-        if (activeSession.status != SessionStatus.ACTIVE) return
+        if (activeSession.status != SessionStatus.ACTIVE) {
+            dismissAppRestriction()
+            return
+        }
 
         // Refresh the persistent notification only when its visible minute changes.
         val remainingMinutes = maxOf(0L, (activeSession.endTime - now) / 60_000L)
@@ -174,13 +182,29 @@ class BlockingService : Service() {
             lastNotificationRemainingMinute = remainingMinutes
         }
 
-        val foregroundPackage = getForegroundPackageName() ?: return
-        if (foregroundPackage == packageName) return
+        val foregroundApp = getForegroundApp()
+        val foregroundPackage = foregroundApp?.packageName
+        if (foregroundPackage.isNullOrBlank()) {
+            dismissAppRestriction()
+            return
+        }
+        if (foregroundPackage == packageName) {
+            // The restriction Activity itself belongs to Barrier. Keep it visible
+            // while it is the top activity; dismiss only after another app takes over.
+            if (foregroundApp.className != RestrictionActivity::class.java.name) {
+                dismissAppRestriction()
+            }
+            return
+        }
 
-        // Financial exclusions are behavioral safeguards: Barrier does not apply
-        // app/session rules to these packages while they are in the foreground.
-        // This does not conceal the enabled Accessibility service from other apps.
-        if (foregroundPackage in preferences.financialAppExclusions.first()) return
+        // Financial exclusions are internal safeguards. Never apply Barrier rules
+        // to these apps, and remove any app-block screen before the payment app opens.
+        val protectedFinancialPackages =
+            FinancialAppPackages.defaultPackages + preferences.financialAppExclusions.first()
+        if (foregroundPackage in protectedFinancialPackages) {
+            dismissAppRestriction()
+            return
+        }
 
         val ignored = setOf(
             "com.android.systemui",
@@ -189,9 +213,8 @@ class BlockingService : Service() {
             "com.android.launcher",
             "com.android.launcher3"
         )
-        if (ignored.contains(foregroundPackage)) return
-
-        if (foregroundPackage == lastBlockedPkg && (now - lastBlockedTimestamp) < 2000) {
+        if (foregroundPackage in ignored) {
+            dismissAppRestriction()
             return
         }
 
@@ -200,53 +223,70 @@ class BlockingService : Service() {
             packageManager.getApplicationLabel(appInfo).toString()
         }.getOrDefault(foregroundPackage)
 
-        // Use the same pure rule evaluator with the device-specific protected packages.
+        var blockReason: String? = null
+
         if (SessionAppRuleEvaluator.shouldBlock(foregroundPackage, activeSession, packageName, protectedPackages)) {
-            val reason = when (activeSession.appFilterMode) {
+            blockReason = when (activeSession.appFilterMode) {
                 AppFilterMode.BLOCK_SELECTED -> "Selected app blocked during session '${activeSession.name}'"
                 AppFilterMode.ALLOWLIST_ONLY -> "App is not in the session allowlist '${activeSession.name}'"
                 AppFilterMode.NONE -> "App blocked by session rule"
             }
-            triggerBlock(foregroundPackage, appLabel, reason, activeSession.id)
-            return
-        }
-
-        // 2. Unapproved Browser Check
-        if (KnownBrowsers.ALL_KNOWN_BROWSERS.contains(foregroundPackage)) {
-            if (!KnownBrowsers.SUPPORTED_BROWSERS.contains(foregroundPackage)) {
-                triggerBlock(foregroundPackage, appLabel, "Unsupported Browser strictly blocked during session", activeSession.id)
-                return
+        } else if (
+            KnownBrowsers.ALL_KNOWN_BROWSERS.contains(foregroundPackage) &&
+            !KnownBrowsers.SUPPORTED_BROWSERS.contains(foregroundPackage)
+        ) {
+            blockReason = "Unsupported Browser strictly blocked during session"
+        } else {
+            val blocklistIds = activeSession.blocklistIds.mapNotNull { it.toLongOrNull() }
+            if (blocklistIds.isNotEmpty()) {
+                val blockedPackages = blocklistRepository.getBlockedPackageNamesForBlocklists(blocklistIds)
+                if (foregroundPackage in blockedPackages) {
+                    blockReason = "Blocked by session blocklist ('${activeSession.name}')"
+                }
             }
         }
 
-        // 3. Custom Blocklists Check
-        val blocklistIds = activeSession.blocklistIds.mapNotNull { it.toLongOrNull() }
-        if (blocklistIds.isNotEmpty()) {
-            val blockedPackages = blocklistRepository.getBlockedPackageNamesForBlocklists(blocklistIds)
-            if (blockedPackages.contains(foregroundPackage)) {
-                triggerBlock(foregroundPackage, appLabel, "Blocked by session blocklist ('${activeSession.name}')", activeSession.id)
-                return
-            }
+        if (blockReason != null) {
+            triggerBlock(foregroundPackage, appLabel, blockReason, activeSession.id)
+        } else {
+            dismissAppRestriction()
         }
     }
 
     private suspend fun triggerBlock(pkg: String, label: String, reason: String, sessionId: Long) {
+        if (lastBlockedPkg == pkg) return
         lastBlockedPkg = pkg
         lastBlockedTimestamp = System.currentTimeMillis()
 
-        statsDao.insertBlockedAttempt(
-            BlockedAttempt(
-                sessionId = sessionId,
-                type = AttemptType.APP,
-                packageNameOrDomain = pkg,
-                displayName = label
+        runCatching {
+            statsDao.insertBlockedAttempt(
+                BlockedAttempt(
+                    sessionId = sessionId,
+                    type = AttemptType.APP,
+                    packageNameOrDomain = pkg,
+                    displayName = label
+                )
             )
-        )
+        }.onFailure { Log.e("BlockingService", "Could not save blocked app attempt", it) }
 
-        RestrictionActivity.start(applicationContext, label, reason)
+        runCatching {
+            RestrictionActivity.start(
+                applicationContext,
+                label,
+                reason,
+                RestrictionActivity.SOURCE_APP
+            )
+        }.onFailure { Log.e("BlockingService", "Could not show app restriction screen", it) }
     }
 
-    private fun getForegroundPackageName(): String? {
+    private fun dismissAppRestriction() {
+        if (lastBlockedPkg == null) return
+        lastBlockedPkg = null
+        lastBlockedTimestamp = 0L
+        RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_APP)
+    }
+
+    private fun getForegroundApp(): ForegroundApp? {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val endTime = System.currentTimeMillis()
         // Seed state once from recent history, then query a small overlapping window.
@@ -259,23 +299,32 @@ class BlockingService : Service() {
         }
 
         return try {
-            val events = usm.queryEvents(startTime, endTime) ?: return lastKnownForegroundPackage
+            val events = usm.queryEvents(startTime, endTime) ?: return lastKnownForegroundPackage?.let { ForegroundApp(it, lastKnownForegroundClassName) }
             val event = UsageEvents.Event()
 
             while (events.hasNextEvent()) {
                 events.getNextEvent(event)
-                if (
-                    ForegroundUsageEventResolver.isForegroundTransition(event.eventType, Build.VERSION.SDK_INT) &&
-                    event.timeStamp >= lastForegroundEventTimestamp
-                ) {
-                    lastForegroundEventTimestamp = event.timeStamp
-                    lastKnownForegroundPackage = event.packageName
+                if (event.timeStamp >= lastForegroundEventTimestamp) {
+                    when {
+                        ForegroundUsageEventResolver.isForegroundTransition(event.eventType, Build.VERSION.SDK_INT) -> {
+                            lastForegroundEventTimestamp = event.timeStamp
+                            lastKnownForegroundPackage = event.packageName
+                            lastKnownForegroundClassName = event.className
+                        }
+                        ForegroundUsageEventResolver.isBackgroundTransition(event.eventType, Build.VERSION.SDK_INT) &&
+                            event.packageName == lastKnownForegroundPackage -> {
+                            lastForegroundEventTimestamp = event.timeStamp
+                            lastKnownForegroundPackage = null
+                            lastKnownForegroundClassName = null
+                        }
+                    }
                 }
             }
             lastUsageQueryTimestamp = endTime
-            lastKnownForegroundPackage
+            lastKnownForegroundPackage?.let { ForegroundApp(it, lastKnownForegroundClassName) }
         } catch (cause: SecurityException) {
             lastKnownForegroundPackage = null
+            lastKnownForegroundClassName = null
             lastUsageQueryTimestamp = 0L
             lastForegroundEventTimestamp = Long.MIN_VALUE
             Log.w("BlockingService", "Usage Access was revoked while reading app events", cause)
@@ -286,6 +335,7 @@ class BlockingService : Service() {
     private fun stopMonitoringLoop() {
         monitoringJob?.cancel()
         monitoringJob = null
+        dismissAppRestriction()
     }
 
     private fun buildNotification(message: String): Notification {

@@ -2,7 +2,12 @@ package com.rushgames.barrier.service
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -23,6 +28,8 @@ import com.rushgames.barrier.filter.Level1UrlFilter
 import com.rushgames.barrier.filter.Level3ContentAnalyzer
 import com.rushgames.barrier.filter.WebsiteDomainMatcher
 import com.rushgames.barrier.ui.screens.restriction.RestrictionActivity
+import com.rushgames.barrier.util.FinancialAppPackages
+import androidx.core.app.NotificationCompat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +56,8 @@ class BarrierAccessibilityService : AccessibilityService() {
         private const val MAX_NODE_COUNT = 350
         private const val MAX_PAGE_TEXT_CHARS = 12_000
         private const val BLOCK_REPROMPT_MS = 1_500L
+        private const val PAYMENT_PAUSE_CHANNEL_ID = "barrier_payment_safety"
+        private const val PAYMENT_PAUSE_NOTIFICATION_ID = 1002
 
         private val mutableConnectionStatus = MutableStateFlow(false)
         val connectionStatus: StateFlow<Boolean> = mutableConnectionStatus.asStateFlow()
@@ -91,7 +100,12 @@ class BarrierAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
                 AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
-        scopedInfo.packageNames = KnownBrowsers.SUPPORTED_BROWSERS.toTypedArray()
+        // Receive only supported-browser events plus a narrow set of known payment
+        // app window transitions. Payment events are never inspected; they trigger
+        // an honest self-disable so the user can re-enable the service after paying.
+        scopedInfo.packageNames = (
+            KnownBrowsers.SUPPORTED_BROWSERS + FinancialAppPackages.defaultPackages
+        ).toTypedArray()
         // The browser URL extractor needs resource IDs; do not inherit broader flags.
         scopedInfo.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         scopedInfo.notificationTimeout = 50
@@ -111,6 +125,15 @@ class BarrierAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        val packageName = event.packageName?.toString() ?: return
+
+        if (packageName in FinancialAppPackages.defaultPackages) {
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                pauseForFinancialApp(packageName)
+            }
+            return
+        }
+
         val eventType = event.eventType
         val supportedEvent =
             eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
@@ -130,7 +153,6 @@ class BarrierAccessibilityService : AccessibilityService() {
         // Never consume text-change payloads from password fields.
         if (eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED && event.isPassword) return
 
-        val packageName = event.packageName?.toString() ?: return
         if (packageName !in KnownBrowsers.SUPPORTED_BROWSERS) return
 
         // Accessibility nodes are read on the service callback thread. Only immutable
@@ -156,6 +178,56 @@ class BarrierAccessibilityService : AccessibilityService() {
         } ?: return
 
         inspections.trySend(snapshot)
+    }
+
+    private fun pauseForFinancialApp(packageName: String) {
+        Log.i(TAG, "Pausing optional browser Accessibility service after financial app foreground event")
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    PAYMENT_PAUSE_CHANNEL_ID,
+                    "Payment safety",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Explains when Barrier pauses its optional browser service for payment compatibility"
+                }
+            )
+        }
+
+        val settingsIntent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val settingsPendingIntent = PendingIntent.getActivity(
+            this,
+            PAYMENT_PAUSE_NOTIFICATION_ID,
+            settingsIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, PAYMENT_PAUSE_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle("Barrier Browser Filter paused")
+            .setContentText("A payment or banking app was opened. Re-enable Browser Filter after you finish.")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "Barrier has disabled its optional Accessibility service after detecting a known payment app. " +
+                        "App blocking continues through Usage Access if that permission and the session monitor remain active. " +
+                        "Tap to open Android Accessibility settings and re-enable Barrier Browser Filter when finished."
+                )
+            )
+            .setContentIntent(settingsPendingIntent)
+            .addAction(
+                android.R.drawable.ic_menu_manage,
+                "Accessibility settings",
+                settingsPendingIntent
+            )
+            .setAutoCancel(true)
+            .build()
+        manager.notify(PAYMENT_PAUSE_NOTIFICATION_ID, notification)
+
+        // Android does not provide a supported API for an app to re-enable its own
+        // Accessibility service. The user must turn it on again in system settings.
+        disableSelf()
     }
 
     private fun captureBrowserSnapshot(
@@ -229,10 +301,16 @@ class BarrierAccessibilityService : AccessibilityService() {
 
         val rules = loadRuleSnapshot(now)
         val session = rules.session
-        if (session == null && !rules.globalAdultProtection) return
+        if (session == null && !rules.globalAdultProtection) {
+            RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
+            return
+        }
 
         val domain = Level1UrlFilter.extractDomain(snapshot.url)
-        if (domain.isBlank()) return
+        if (domain.isBlank()) {
+            RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
+            return
+        }
         val blockKey = "${snapshot.packageName}|$domain"
 
         // Check explicit domain rules first: this is the fastest and most deterministic path.
@@ -280,6 +358,7 @@ class BarrierAccessibilityService : AccessibilityService() {
         }
 
         if (lastBlockedKey == blockKey) lastBlockedKey = null
+        RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
     }
 
     private suspend fun loadRuleSnapshot(now: Long): RuleSnapshot {
@@ -332,7 +411,12 @@ class BarrierAccessibilityService : AccessibilityService() {
         }.onFailure { Log.e(TAG, "Could not save blocked website attempt", it) }
 
         runCatching {
-            RestrictionActivity.start(applicationContext, "Website ($domain)", reason)
+            RestrictionActivity.start(
+                applicationContext,
+                "Website ($domain)",
+                reason,
+                RestrictionActivity.SOURCE_WEBSITE
+            )
         }.onFailure { Log.e(TAG, "Could not launch website restriction screen", it) }
     }
 
@@ -342,6 +426,7 @@ class BarrierAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         mutableConnectionStatus.value = false
+        RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
         return super.onUnbind(intent)
     }
 
@@ -350,6 +435,7 @@ class BarrierAccessibilityService : AccessibilityService() {
         inspectionJob?.cancel()
         inspections.close()
         serviceScope.cancel()
+        RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
         super.onDestroy()
     }
 }
