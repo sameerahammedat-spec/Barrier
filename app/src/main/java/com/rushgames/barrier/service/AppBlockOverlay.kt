@@ -7,6 +7,7 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -27,19 +28,27 @@ class AppBlockOverlay(context: Context) {
         appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
     @Volatile private var rootView: View? = null
-    private var currentPackage: String? = null
 
     val isShowing: Boolean
-        get() = rootView != null
+        get() = rootView?.isAttachedToWindow == true
 
     fun show(appName: String, reason: String, blockedPackage: String): Boolean {
-        if (!Settings.canDrawOverlays(appContext)) return false
+        if (!Settings.canDrawOverlays(appContext)) {
+            Log.w(TAG, "Overlay permission unavailable; cannot show block for $blockedPackage")
+            return false
+        }
 
         val existing = rootView
-        if (existing != null) {
-            currentPackage = blockedPackage
+        if (existing != null && existing.isAttachedToWindow) {
             updateText(existing, appName, reason)
             return true
+        }
+
+        // OEM/system UI can detach an application-overlay window without the
+        // service being recreated. Do not keep a stale View reference: rebuild it.
+        if (existing != null) {
+            Log.w(TAG, "Previous restriction overlay was detached; rebuilding it")
+            rootView = null
         }
 
         val root = createView(appName, reason)
@@ -58,15 +67,26 @@ class AppBlockOverlay(context: Context) {
         return try {
             windowManager.addView(root, params)
             rootView = root
-            currentPackage = blockedPackage
-            true
-        } catch (_: WindowManager.BadTokenException) {
+            if (!root.isAttachedToWindow) {
+                Log.e(TAG, "WindowManager.addView returned but restriction overlay is not attached")
+                rootView = null
+                runCatching { windowManager.removeViewImmediate(root) }
+                false
+            } else {
+                Log.i(TAG, "Restriction overlay attached for $blockedPackage")
+                true
+            }
+        } catch (cause: WindowManager.BadTokenException) {
             rootView = null
-            currentPackage = null
+            Log.e(TAG, "WindowManager rejected restriction overlay for $blockedPackage", cause)
             false
-        } catch (_: SecurityException) {
+        } catch (cause: SecurityException) {
             rootView = null
-            currentPackage = null
+            Log.e(TAG, "Overlay permission/security rejected restriction for $blockedPackage", cause)
+            false
+        } catch (cause: RuntimeException) {
+            rootView = null
+            Log.e(TAG, "Unexpected error attaching restriction overlay for $blockedPackage", cause)
             false
         }
     }
@@ -74,8 +94,8 @@ class AppBlockOverlay(context: Context) {
     fun dismiss() {
         val view = rootView ?: return
         rootView = null
-        currentPackage = null
         runCatching { windowManager.removeViewImmediate(view) }
+            .onFailure { Log.w(TAG, "Could not remove restriction overlay cleanly", it) }
     }
 
     private fun createView(appName: String, reason: String): View {
@@ -171,4 +191,8 @@ class AppBlockOverlay(context: Context) {
 
     private fun dp(value: Int): Int =
         (value * appContext.resources.displayMetrics.density).toInt()
+
+    private companion object {
+        const val TAG = "AppBlockOverlay"
+    }
 }
