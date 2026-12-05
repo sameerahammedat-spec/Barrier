@@ -47,7 +47,12 @@ class DeviceOwnerPackageSuspender(context: Context) {
 
         val suspendFailures = suspendPackages(packagesToSuspend)
         owned.addAll(packagesToSuspend - suspendFailures)
-        preferences.edit().putStringSet(KEY_OWNED_PACKAGES, owned).commit()
+        val applied = suspendFailures.isEmpty() && releaseFailures.isEmpty()
+        preferences.edit()
+            .putStringSet(KEY_OWNED_PACKAGES, owned)
+            .putBoolean(KEY_LAST_RECONCILE_SUCCESS, applied)
+            .putLong(KEY_LAST_RECONCILE_AT, System.currentTimeMillis())
+            .commit()
 
         return Result.Applied(
             suspendedByBarrier = owned.toSet(),
@@ -58,6 +63,10 @@ class DeviceOwnerPackageSuspender(context: Context) {
 
     @Synchronized
     fun releaseAll(): Result = reconcile(emptySet())
+
+    fun hasSuccessfulReconcile(): Boolean =
+        preferences.getBoolean(KEY_LAST_RECONCILE_SUCCESS, false) &&
+            preferences.getLong(KEY_LAST_RECONCILE_AT, 0L) > 0L
 
     private fun suspendPackages(packages: Set<String>): Set<String> {
         if (packages.isEmpty()) return emptySet()
@@ -116,6 +125,8 @@ class DeviceOwnerPackageSuspender(context: Context) {
         const val TAG = "BarrierDeviceOwner"
         const val PREFERENCES_NAME = "device_owner_suspensions"
         const val KEY_OWNED_PACKAGES = "owned_packages"
+        const val KEY_LAST_RECONCILE_SUCCESS = "last_reconcile_success"
+        const val KEY_LAST_RECONCILE_AT = "last_reconcile_at"
         const val MAX_BATCH_SIZE = 50
     }
 }
