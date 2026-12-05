@@ -229,10 +229,16 @@ class BarrierAccessibilityService : AccessibilityService() {
 
         val rules = loadRuleSnapshot(now)
         val session = rules.session
-        if (session == null && !rules.globalAdultProtection) return
+        if (session == null && !rules.globalAdultProtection) {
+            RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
+            return
+        }
 
         val domain = Level1UrlFilter.extractDomain(snapshot.url)
-        if (domain.isBlank()) return
+        if (domain.isBlank()) {
+            RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
+            return
+        }
         val blockKey = "${snapshot.packageName}|$domain"
 
         // Check explicit domain rules first: this is the fastest and most deterministic path.
@@ -280,6 +286,7 @@ class BarrierAccessibilityService : AccessibilityService() {
         }
 
         if (lastBlockedKey == blockKey) lastBlockedKey = null
+        RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
     }
 
     private suspend fun loadRuleSnapshot(now: Long): RuleSnapshot {
@@ -332,7 +339,12 @@ class BarrierAccessibilityService : AccessibilityService() {
         }.onFailure { Log.e(TAG, "Could not save blocked website attempt", it) }
 
         runCatching {
-            RestrictionActivity.start(applicationContext, "Website ($domain)", reason)
+            RestrictionActivity.start(
+                applicationContext,
+                "Website ($domain)",
+                reason,
+                RestrictionActivity.SOURCE_WEBSITE
+            )
         }.onFailure { Log.e(TAG, "Could not launch website restriction screen", it) }
     }
 
@@ -342,6 +354,7 @@ class BarrierAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         mutableConnectionStatus.value = false
+        RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
         return super.onUnbind(intent)
     }
 
@@ -350,6 +363,7 @@ class BarrierAccessibilityService : AccessibilityService() {
         inspectionJob?.cancel()
         inspections.close()
         serviceScope.cancel()
+        RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
         super.onDestroy()
     }
 }
