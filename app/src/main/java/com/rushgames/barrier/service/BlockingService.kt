@@ -4,6 +4,7 @@ import android.app.*
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.Intent
 import android.os.IBinder
 import android.os.Build
@@ -51,6 +52,7 @@ class BlockingService : Service() {
     @Inject lateinit var statsDao: StatsDao
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val deviceOwnerSuspender by lazy(LazyThreadSafetyMode.NONE) { DeviceOwnerPackageSuspender(this) }
     private val protectedPackages by lazy(LazyThreadSafetyMode.NONE) {
         ProtectedAppPackages.resolve(this)
     }
@@ -83,7 +85,7 @@ class BlockingService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_START, null -> {
-                if (!PermissionManager.hasUsageStatsPermission(this)) {
+                if (!deviceOwnerSuspender.isDeviceOwner() && !PermissionManager.hasUsageStatsPermission(this)) {
                     Log.w("BlockingService", "Usage Access is unavailable; stopping app-usage monitoring")
                     stopMonitoringLoop()
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -118,13 +120,14 @@ class BlockingService : Service() {
         monitoringJob = serviceScope.launch {
             if (preferences.storageRecoveryNotice.first() != null || StoredDataRecoveryReporter.hasCorruption) {
                 Log.e("BlockingService", "Session monitoring paused until saved session data is repaired")
+                deviceOwnerSuspender.releaseAll()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return@launch
             }
 
             while (isActive) {
-                if (!PermissionManager.hasUsageStatsPermission(this@BlockingService)) {
+                if (!deviceOwnerSuspender.isDeviceOwner() && !PermissionManager.hasUsageStatsPermission(this@BlockingService)) {
                     Log.w("BlockingService", "Usage Access was revoked; stopping app-usage monitoring")
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
@@ -134,16 +137,19 @@ class BlockingService : Service() {
                 val activeSession = sessionRepository.getActiveSessionOnce()
                 if (StoredDataRecoveryReporter.hasCorruption) {
                     Log.e("BlockingService", "Session rules paused because saved rule data is corrupt")
+                    deviceOwnerSuspender.releaseAll()
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@launch
                 }
                 if (activeSession == null) {
+                    deviceOwnerSuspender.releaseAll()
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@launch
                 }
                 if (activeSession.endTime <= System.currentTimeMillis()) {
+                    deviceOwnerSuspender.releaseAll()
                     sessionRepository.completeSession(activeSession.id)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
@@ -152,6 +158,7 @@ class BlockingService : Service() {
                 checkForegroundApp(activeSession)
                 if (StoredDataRecoveryReporter.hasCorruption) {
                     Log.e("BlockingService", "Stopping monitoring after a corrupt session value was detected")
+                    deviceOwnerSuspender.releaseAll()
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@launch
@@ -169,6 +176,47 @@ class BlockingService : Service() {
             sessionRepository.completeSession(activeSession.id)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
+            return
+        }
+
+        if (deviceOwnerSuspender.isDeviceOwner()) {
+            if (activeSession.status != SessionStatus.ACTIVE || activeSession.endTime <= now) {
+                deviceOwnerSuspender.releaseAll()
+                dismissAppRestriction()
+                return
+            }
+            val blocklistIds = activeSession.blocklistIds.mapNotNull { it.toLongOrNull() }
+            val blocklistPackages = if (blocklistIds.isEmpty()) emptySet() else
+                blocklistRepository.getBlockedPackageNamesForBlocklists(blocklistIds)
+            val installedPackages = packageManager.getInstalledApplications(0).map { info ->
+                DeviceOwnerSuspensionPlanner.InstalledPackage(
+                    packageName = info.packageName,
+                    isSystemApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                )
+            }
+            val financialPackages =
+                FinancialAppPackages.defaultPackages + preferences.financialAppExclusions.first()
+            val desiredPackages = DeviceOwnerSuspensionPlanner.plan(
+                session = activeSession,
+                installedPackages = installedPackages,
+                barrierPackageName = packageName,
+                protectedPackages = protectedPackages,
+                financialPackages = financialPackages,
+                blocklistPackages = blocklistPackages,
+                now = now
+            )
+            when (val result = deviceOwnerSuspender.reconcile(desiredPackages)) {
+                DeviceOwnerPackageSuspender.Result.NotDeviceOwner ->
+                    Log.e("BlockingService", "Device Owner status changed; package suspension is unavailable")
+                is DeviceOwnerPackageSuspender.Result.Applied -> {
+                    if (result.failedToSuspend.isNotEmpty() || result.failedToRelease.isNotEmpty()) {
+                        Log.w("BlockingService", "Device Owner enforcement partial: desired=${desiredPackages.size}, owned=${result.suspendedByBarrier.size}, suspendFailures=${result.failedToSuspend}, releaseFailures=${result.failedToRelease}")
+                    } else {
+                        Log.i("BlockingService", "Device Owner enforcement reconciled: desired=${desiredPackages.size}, suspendedByBarrier=${result.suspendedByBarrier.size}")
+                    }
+                }
+            }
+            dismissAppRestriction()
             return
         }
 
@@ -364,6 +412,7 @@ class BlockingService : Service() {
     private fun stopMonitoringLoop() {
         monitoringJob?.cancel()
         monitoringJob = null
+        deviceOwnerSuspender.releaseAll()
         dismissAppRestriction()
     }
 
@@ -398,6 +447,7 @@ class BlockingService : Service() {
 
     override fun onDestroy() {
         stopMonitoringLoop()
+        deviceOwnerSuspender.releaseAll()
         serviceScope.cancel()
         super.onDestroy()
     }
