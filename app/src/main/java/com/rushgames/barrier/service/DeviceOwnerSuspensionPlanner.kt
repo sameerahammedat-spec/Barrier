@@ -15,8 +15,7 @@ internal object DeviceOwnerSuspensionPlanner {
 
     data class InstalledPackage(
         val packageName: String,
-        val isSystemApp: Boolean,
-        val isFinancialApp: Boolean = false
+        val isSystemApp: Boolean
     )
 
     fun plan(
@@ -34,7 +33,7 @@ internal object DeviceOwnerSuspensionPlanner {
         return installedPackages.asSequence()
             // Do not suspend system packages through the generic allowlist rule.
             // Explicitly selected system apps are also excluded for device safety.
-            .filterNot { it.isSystemApp || it.isFinancialApp }
+            .filterNot { it.isSystemApp }
             .map { it.packageName }
             .filter { it.isNotBlank() && it !in protected }
             .filter { packageName ->
