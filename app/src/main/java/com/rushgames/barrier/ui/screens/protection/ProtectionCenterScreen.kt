@@ -167,7 +167,7 @@ fun ProtectionCenterScreen(
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "App blocking continues through Usage Access. Only supported-browser website checks are paused until the optional Accessibility service reconnects."
+                                if (state.deviceOwnerActive) "App blocking is handled by Device Owner package suspension. Only supported-browser website checks are paused until the optional Accessibility service reconnects." else "App blocking continues through Usage Access. Only supported-browser website checks are paused until the optional Accessibility service reconnects."
                             )
                             Spacer(Modifier.height(12.dp))
                             Button(onClick = {
