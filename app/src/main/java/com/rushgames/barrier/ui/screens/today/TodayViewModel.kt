@@ -23,6 +23,7 @@ data class TodayUiState(
     val todayBlockedAttempts: Int = 0,
     val isLoading: Boolean = true,
     val hasUsageStatsPermission: Boolean = false,
+    val hasOverlayPermission: Boolean = false,
     val hasAccessibilityPermission: Boolean = false
 )
 
@@ -71,12 +72,16 @@ class TodayViewModel @Inject constructor(
         val usageStats = runCatching {
             PermissionManager.hasUsageStatsPermission(context)
         }.getOrDefault(false)
+        val overlay = runCatching {
+            PermissionManager.hasOverlayPermission(context)
+        }.getOrDefault(false)
         val accessibility = runCatching {
             PermissionManager.hasAccessibilityPermission(context)
         }.getOrDefault(false)
         _uiState.update {
             it.copy(
                 hasUsageStatsPermission = usageStats,
+                hasOverlayPermission = overlay,
                 hasAccessibilityPermission = accessibility
             )
         }

@@ -74,6 +74,7 @@ fun ProtectionCenterScreen(
                 state.storageRecoveryNotice != null -> "Saved session settings are unreadable (${state.storageRecoveryNotice}). Session rules are paused. Review and recreate affected sessions in Settings."
                 !state.sessionHasRules -> "Session “${session.name}” is running, but no app, website, or adult-content rules are selected."
                 !state.usageStatsPermission && state.sessionHasAppRules -> "App blocking is waiting for Usage Access. Browser website checks are a separate optional feature that requires Accessibility."
+                !state.overlayPermission && state.sessionHasAppRules -> "Usage Access can detect foreground apps, but app blocking is not enforced until you grant Display over other apps so Barrier can show its temporary blocking surface."
                 !state.accessibilityEnabled && state.sessionHasWebsiteRules && state.usageStatsPermission -> "App blocking uses Usage Access. Supported-browser website checks are optional and are currently off."
                 state.accessibilityEnabled && !state.accessibilityServiceConnected && state.sessionHasWebsiteRules && state.usageStatsPermission -> "App blocking uses Usage Access. Browser website checks are waiting for the optional Accessibility service to connect."
                 state.usageStatsPermission && state.sessionHasAppRules -> "App blocking is active through Usage Access. Supported-browser website checks run only when optional Accessibility is enabled."

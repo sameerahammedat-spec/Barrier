@@ -123,3 +123,30 @@ Record Android version, device model, app versions, Usage Access state, Accessib
 - Website checks cover only the configured browsers and accessible UI nodes; they are heuristic and can miss pages.
 - UsageStats enforcement must be validated on real devices, especially OEM-modified Android builds.
 - Build, unit-test and physical-device results are pending.
+
+
+## UsageStats app-block enforcement — overlay requirement
+
+UsageStats access is a foreground-app detection signal; it does not itself place a blocking UI above another app. Starting `RestrictionActivity` directly from the background monitoring service is not a reliable enforcement mechanism on modern Android because background Activity starts are restricted.
+
+The app-block path now uses a temporary `TYPE_APPLICATION_OVERLAY` full-screen surface:
+- The manifest declares `SYSTEM_ALERT_WINDOW`; the user must grant "Display over other apps" in Android settings.
+- The overlay consumes touches and is shown only while the current foreground package is blocked by the active session.
+- It is removed when the foreground package becomes allowed, protected, financially excluded, Barrier itself, or monitoring stops.
+- The overlay is not used as a persistent floating control and does not intentionally cover payment apps.
+- If the permission is missing or Android rejects the window, Barrier logs the failure and reports that app enforcement is unavailable; UsageStats detection alone is not described as successful blocking.
+
+This is an explicit, user-consented permission and is not a way to hide Barrier from financial apps. A bank may independently object to apps that hold overlay permission, even when Barrier's overlay is not currently visible. Device/OEM behaviour and Play policy eligibility must be reviewed before release.
+
+### Required real-device validation
+
+1. Grant Usage Access and Display over other apps.
+2. Turn Barrier Accessibility OFF.
+3. Start an Allowlist Only session with only Settings/phone essentials intentionally permitted.
+4. Open Adobe Scan (package expected to be verified on device as `com.adobe.scan.android`).
+5. Confirm the temporary Barrier surface appears above Adobe Scan and consumes taps.
+6. Return Home, open an allowed app, and confirm the surface disappears immediately after foreground detection.
+7. Open each payment app from Home and verify no Barrier surface remains above it.
+8. Revoke overlay permission during a session and confirm the Protection Center no longer reports app enforcement active.
+
+Not yet tested on a physical device. UsageStats delivery latency, overlay permission restrictions, OEM battery management, payment-app compatibility and Android 10–15 behaviour remain validation items.
