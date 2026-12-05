@@ -2,6 +2,7 @@ package com.rushgames.barrier.receiver
 
 import android.app.Activity
 import android.app.admin.DevicePolicyManager
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 
@@ -20,12 +21,10 @@ class DeviceOwnerProvisioningActivity : Activity() {
             DevicePolicyManager.ACTION_GET_PROVISIONING_MODE -> {
                 setResult(
                     RESULT_OK,
-                    intent.apply {
-                        putExtra(
-                            DevicePolicyManager.EXTRA_PROVISIONING_MODE,
-                            DevicePolicyManager.PROVISIONING_MODE_FULLY_MANAGED_DEVICE
-                        )
-                    }
+                    Intent().putExtra(
+                        DevicePolicyManager.EXTRA_PROVISIONING_MODE,
+                        DevicePolicyManager.PROVISIONING_MODE_FULLY_MANAGED_DEVICE
+                    )
                 )
                 finish()
             }
