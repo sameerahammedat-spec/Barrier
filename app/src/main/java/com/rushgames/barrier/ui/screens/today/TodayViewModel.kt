@@ -8,6 +8,7 @@ import com.rushgames.barrier.data.model.Session
 import com.rushgames.barrier.data.model.SessionStatus
 import com.rushgames.barrier.data.repository.SessionRepository
 import com.rushgames.barrier.util.PermissionManager
+import com.rushgames.barrier.util.DeviceAdminManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
@@ -24,6 +25,7 @@ data class TodayUiState(
     val isLoading: Boolean = true,
     val hasUsageStatsPermission: Boolean = false,
     val hasOverlayPermission: Boolean = false,
+    val hasDeviceOwner: Boolean = false,
     val hasAccessibilityPermission: Boolean = false
 )
 
@@ -75,6 +77,7 @@ class TodayViewModel @Inject constructor(
         val overlay = runCatching {
             PermissionManager.hasOverlayPermission(context)
         }.getOrDefault(false)
+        val deviceOwner = runCatching { DeviceAdminManager.isDeviceOwner(context) }.getOrDefault(false)
         val accessibility = runCatching {
             PermissionManager.hasAccessibilityPermission(context)
         }.getOrDefault(false)
@@ -82,6 +85,7 @@ class TodayViewModel @Inject constructor(
             it.copy(
                 hasUsageStatsPermission = usageStats,
                 hasOverlayPermission = overlay,
+                hasDeviceOwner = deviceOwner,
                 hasAccessibilityPermission = accessibility
             )
         }
