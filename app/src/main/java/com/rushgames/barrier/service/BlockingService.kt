@@ -163,7 +163,14 @@ class BlockingService : Service() {
                     stopSelf()
                     return@launch
                 }
-                checkForegroundApp(activeSession)
+                try {
+                    checkForegroundApp(activeSession)
+                } catch (error: Exception) {
+                    Log.e("BlockingService", "Session enforcement cycle failed; releasing Barrier-owned package suspensions before retry", error)
+                    deviceOwnerSuspender.releaseAll()
+                    lastDeviceOwnerSessionId = null
+                    lastDeviceOwnerReconcileAt = 0L
+                }
                 if (StoredDataRecoveryReporter.hasCorruption) {
                     Log.e("BlockingService", "Stopping monitoring after a corrupt session value was detected")
                     deviceOwnerSuspender.releaseAll()
