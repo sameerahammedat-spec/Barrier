@@ -13,9 +13,11 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.rushgames.barrier.data.dao.StatsDao
 import com.rushgames.barrier.data.datastore.BarrierPreferences
+import com.rushgames.barrier.data.model.AppFilterMode
 import com.rushgames.barrier.data.model.AttemptType
 import com.rushgames.barrier.data.model.BlockedAttempt
 import com.rushgames.barrier.data.model.KnownBrowsers
+import com.rushgames.barrier.data.model.SessionAppRuleEvaluator
 import com.rushgames.barrier.data.model.Session
 import com.rushgames.barrier.data.model.SessionStatus
 import com.rushgames.barrier.data.model.StoredDataRecoveryReporter
@@ -29,6 +31,7 @@ import com.rushgames.barrier.filter.Level3ContentAnalyzer
 import com.rushgames.barrier.filter.WebsiteDomainMatcher
 import com.rushgames.barrier.ui.screens.restriction.RestrictionActivity
 import com.rushgames.barrier.util.FinancialAppPackages
+import com.rushgames.barrier.util.ProtectedAppPackages
 import androidx.core.app.NotificationCompat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -40,7 +43,11 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -58,6 +65,7 @@ class BarrierAccessibilityService : AccessibilityService() {
         private const val BLOCK_REPROMPT_MS = 1_500L
         private const val PAYMENT_PAUSE_CHANNEL_ID = "barrier_payment_safety"
         private const val PAYMENT_PAUSE_NOTIFICATION_ID = 1002
+        private const val APP_BLOCK_REPROMPT_MS = 1_500L
 
         private val mutableConnectionStatus = MutableStateFlow(false)
         val connectionStatus: StateFlow<Boolean> = mutableConnectionStatus.asStateFlow()
@@ -77,6 +85,17 @@ class BarrierAccessibilityService : AccessibilityService() {
     private var lastContentCaptureAt = 0L
     private var lastBlockedKey: String? = null
     private var lastBlockedAt = 0L
+    private var lastBlockedAppPackage: String? = null
+    private var lastBlockedAppAt = 0L
+    private val appEventSequence = AtomicLong(0L)
+    private val appInspectionMutex = Mutex()
+
+    @Volatile
+    private var financialAppExclusions: Set<String> = emptySet()
+
+    private val protectedAppPackages: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
+        ProtectedAppPackages.resolve(this)
+    }
 
     private data class BrowserSnapshot(
         val packageName: String,
@@ -88,28 +107,37 @@ class BarrierAccessibilityService : AccessibilityService() {
         val session: Session?,
         val globalAdultProtection: Boolean,
         val blockedDomains: List<String>,
+        val blockedPackages: List<String>,
         val loadedAt: Long
     )
 
     override fun onServiceConnected() {
         super.onServiceConnected()
 
-        // Keep Accessibility scoped to browser website checks only.
+        /*
+         * App enforcement requires foreground window-state events from apps.
+         * Website tree inspection remains limited to supported browsers below:
+         * rootInActiveWindow is never requested for non-browser packages.
+         *
+         * Financial apps are observed only at package-transition level so Barrier
+         * can request disableSelf(). This is NOT a concealment mechanism: banking
+         * apps can still see Barrier in Android's system-wide enabled-service list.
+         */
         val scopedInfo = serviceInfo
         scopedInfo.eventTypes =
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
                 AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
-        // Receive only supported-browser events plus a narrow set of known payment
-        // app window transitions. Payment events are never inspected; they trigger
-        // an honest self-disable so the user can re-enable the service after paying.
-        scopedInfo.packageNames = (
-            KnownBrowsers.SUPPORTED_BROWSERS + FinancialAppPackages.defaultPackages
-        ).toTypedArray()
-        // The browser URL extractor needs resource IDs; do not inherit broader flags.
+        scopedInfo.packageNames = null
         scopedInfo.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         scopedInfo.notificationTimeout = 50
         setServiceInfo(scopedInfo)
+
+        serviceScope.launch {
+            preferences.financialAppExclusions.collect { exclusions ->
+                financialAppExclusions = exclusions.toSet()
+            }
+        }
 
         inspectionJob?.cancel()
         inspectionJob = serviceScope.launch {
@@ -120,26 +148,46 @@ class BarrierAccessibilityService : AccessibilityService() {
             }
         }
         mutableConnectionStatus.value = true
-        Log.i(TAG, "Browser URL enforcement connected for ${KnownBrowsers.SUPPORTED_BROWSERS.size} supported browsers")
+        Log.i(
+            TAG,
+            "Accessibility app enforcement and supported-browser website enforcement connected"
+        )
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        val packageName = event.packageName?.toString() ?: return
+        val packageName = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
+        val eventType = event.eventType
 
-        if (packageName in FinancialAppPackages.defaultPackages) {
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+            eventType != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
+        ) return
+
+        // Never inspect or block configured financial apps. A foreground transition
+        // asks Android to disable this service. A bank may nevertheless have detected
+        // the enabled service before this callback arrives.
+        if (packageName in (FinancialAppPackages.defaultPackages + financialAppExclusions)) {
+            if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 pauseForFinancialApp(packageName)
             }
             return
         }
 
-        val eventType = event.eventType
-        val supportedEvent =
-            eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-                eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
-                eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
-        if (!supportedEvent) return
+        // App rules use package-level window transitions only. No app window content
+        // or AccessibilityNodeInfo is requested for non-browser packages.
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            packageName != this.packageName
+        ) {
+            val sequence = appEventSequence.incrementAndGet()
+            serviceScope.launch {
+                runCatching { inspectAppPackage(packageName, sequence) }
+                    .onFailure { Log.e(TAG, "App rule inspection failed safely", it) }
+            }
+        }
+
+        // Only supported browsers are allowed to reach the window-tree extraction path.
+        if (packageName !in KnownBrowsers.SUPPORTED_BROWSERS) return
 
         if (
             eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
@@ -150,16 +198,9 @@ class BarrierAccessibilityService : AccessibilityService() {
             lastContentCaptureAt = now
         }
 
-        // Never consume text-change payloads from password fields.
         if (eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED && event.isPassword) return
 
-        if (packageName !in KnownBrowsers.SUPPORTED_BROWSERS) return
-
-        // Accessibility nodes are read on the service callback thread. Only immutable
-        // strings cross to the IO worker, avoiding stale node handles and overlapping scans.
         val root = rootInActiveWindow ?: return
-        // Window switches can race event delivery. Reject a root from any package other
-        // than the supported browser that emitted this event (including financial apps).
         if (!BrowserEventIsolation.shouldInspectRoot(
                 packageName,
                 root.packageName?.toString(),
@@ -178,6 +219,100 @@ class BarrierAccessibilityService : AccessibilityService() {
         } ?: return
 
         inspections.trySend(snapshot)
+    }
+
+    private suspend fun inspectAppPackage(packageName: String, sequence: Long) {
+        appInspectionMutex.withLock {
+            if (sequence != appEventSequence.get()) return
+
+            val now = System.currentTimeMillis()
+            val rules = loadRuleSnapshot(now)
+            if (sequence != appEventSequence.get()) return
+
+            val session = rules.session
+            if (session == null) {
+                dismissAppRestriction()
+                return
+            }
+
+            val protectedPackages =
+                protectedAppPackages + FinancialAppPackages.defaultPackages + financialAppExclusions
+            if (SessionAppRuleEvaluator.isProtectedPackage(
+                    packageName,
+                    this.packageName,
+                    protectedPackages
+                )
+            ) {
+                dismissAppRestriction()
+                return
+            }
+
+            val unsupportedBrowser = packageName in KnownBrowsers.ALL_KNOWN_BROWSERS &&
+                packageName !in KnownBrowsers.SUPPORTED_BROWSERS
+            val blockedBySessionRule = SessionAppRuleEvaluator.shouldBlock(
+                packageName,
+                session,
+                this.packageName,
+                protectedPackages
+            )
+            val blockedByList = packageName in rules.blockedPackages
+
+            val reason = when {
+                unsupportedBrowser ->
+                    "Unsupported browser blocked during session '${session.name}'"
+                blockedBySessionRule -> when (session.appFilterMode) {
+                    AppFilterMode.BLOCK_SELECTED ->
+                        "Selected app blocked during session '${session.name}'"
+                    AppFilterMode.ALLOWLIST_ONLY ->
+                        "App is not in the session allowlist '${session.name}'"
+                    AppFilterMode.NONE -> "App blocked by session rule"
+                }
+                blockedByList -> "Blocked by session app blocklist ('${session.name}')"
+                else -> null
+            }
+
+            if (reason == null) {
+                dismissAppRestriction()
+                return
+            }
+
+            if (lastBlockedAppPackage == packageName &&
+                now - lastBlockedAppAt < APP_BLOCK_REPROMPT_MS
+            ) return
+
+            lastBlockedAppPackage = packageName
+            lastBlockedAppAt = now
+            val label = runCatching {
+                val info = packageManager.getApplicationInfo(packageName, 0)
+                packageManager.getApplicationLabel(info).toString()
+            }.getOrDefault(packageName)
+
+            runCatching {
+                statsDao.insertBlockedAttempt(
+                    BlockedAttempt(
+                        sessionId = session.id,
+                        type = AttemptType.APP,
+                        packageNameOrDomain = packageName,
+                        displayName = label
+                    )
+                )
+            }.onFailure { Log.e(TAG, "Could not record blocked app attempt", it) }
+
+            runCatching {
+                RestrictionActivity.start(
+                    applicationContext,
+                    label,
+                    reason,
+                    RestrictionActivity.SOURCE_APP
+                )
+            }.onFailure { Log.e(TAG, "Could not launch app restriction screen", it) }
+        }
+    }
+
+    private fun dismissAppRestriction() {
+        lastBlockedAppPackage = null
+        lastBlockedAppAt = 0L
+        RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_APP)
     }
 
     private fun pauseForFinancialApp(packageName: String) {
@@ -210,9 +345,9 @@ class BarrierAccessibilityService : AccessibilityService() {
             .setContentText("A payment or banking app was opened. Re-enable Browser Filter after you finish.")
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
-                    "Barrier has disabled its optional Accessibility service after detecting a known payment app. " +
-                        "App blocking continues through Usage Access if that permission and the session monitor remain active. " +
-                        "Tap to open Android Accessibility settings and re-enable Barrier Browser Filter when finished."
+                    "Barrier has disabled its Accessibility service after detecting a configured payment or banking app. " +
+                        "App blocking falls back to Usage Access while that monitor is active. " +
+                        "Re-enable Barrier Accessibility manually after payment if you want app and website enforcement."
                 )
             )
             .setContentIntent(settingsPendingIntent)
@@ -388,7 +523,18 @@ class BarrierAccessibilityService : AccessibilityService() {
             (session.blockedWebsites + reusableDomains).distinct()
         } else emptyList()
 
-        return RuleSnapshot(session, globalAdult, blockedDomains, now).also { cachedRules = it }
+        val blocklistIds = session?.blocklistIds?.mapNotNull(String::toLongOrNull).orEmpty()
+        val blockedPackages = if (session != null && blocklistIds.isNotEmpty()) {
+            blocklistRepository.getBlockedPackageNamesForBlocklists(blocklistIds).distinct()
+        } else emptyList()
+
+        return RuleSnapshot(
+            session = session,
+            globalAdultProtection = globalAdult,
+            blockedDomains = blockedDomains,
+            blockedPackages = blockedPackages,
+            loadedAt = now
+        ).also { cachedRules = it }
     }
 
     private suspend fun blockWebsite(domain: String, reason: String, sessionId: Long?, browserPackage: String) {
@@ -427,6 +573,7 @@ class BarrierAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         mutableConnectionStatus.value = false
         RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
+        dismissAppRestriction()
         return super.onUnbind(intent)
     }
 
@@ -436,6 +583,7 @@ class BarrierAccessibilityService : AccessibilityService() {
         inspections.close()
         serviceScope.cancel()
         RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
+        dismissAppRestriction()
         super.onDestroy()
     }
 }
