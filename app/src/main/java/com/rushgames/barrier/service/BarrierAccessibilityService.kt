@@ -87,14 +87,15 @@ class BarrierAccessibilityService : AccessibilityService() {
 
         // Keep Accessibility scoped to browser website checks only.
         val scopedInfo = serviceInfo
+        // Match Stay Focused's observed event scope: window transitions and content changes.
+        // View-text-change events are not required for our URL extraction path.
         scopedInfo.eventTypes =
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
-                AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
+                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         scopedInfo.packageNames = KnownBrowsers.SUPPORTED_BROWSERS.toTypedArray()
         // The browser URL extractor needs resource IDs; do not inherit broader flags.
         scopedInfo.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
-        scopedInfo.notificationTimeout = 50
+        scopedInfo.notificationTimeout = 100
         setServiceInfo(scopedInfo)
 
         inspectionJob?.cancel()
@@ -121,21 +122,14 @@ class BarrierAccessibilityService : AccessibilityService() {
         val eventType = event.eventType
         val supportedEvent =
             eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-                eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
-                eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
+                eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         if (!supportedEvent) return
 
-        if (
-            eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
-            eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
-        ) {
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             val now = System.currentTimeMillis()
             if (now - lastContentCaptureAt < CONTENT_EVENT_THROTTLE_MS) return
             lastContentCaptureAt = now
         }
-
-        // Never consume text-change payloads from password fields.
-        if (eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED && event.isPassword) return
 
         // Accessibility nodes are read on the service callback thread. Only immutable
         // strings cross to the IO worker, avoiding stale node handles and overlapping scans.
@@ -152,7 +146,7 @@ class BarrierAccessibilityService : AccessibilityService() {
             return
         }
         val snapshot = try {
-            runCatching { captureBrowserSnapshot(packageName, root, event) }
+            runCatching { captureBrowserSnapshot(packageName, root) }
                 .onFailure { Log.w(TAG, "Could not inspect browser accessibility tree", it) }
                 .getOrNull()
         } finally {
@@ -164,8 +158,7 @@ class BarrierAccessibilityService : AccessibilityService() {
 
     private fun captureBrowserSnapshot(
         packageName: String,
-        root: AccessibilityNodeInfo?,
-        event: AccessibilityEvent
+        root: AccessibilityNodeInfo?
     ): BrowserSnapshot? {
         if (root?.packageName?.toString() != packageName) return null
 
