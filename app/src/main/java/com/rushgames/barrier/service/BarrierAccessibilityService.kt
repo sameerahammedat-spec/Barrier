@@ -107,6 +107,7 @@ class BarrierAccessibilityService : AccessibilityService() {
         val session: Session?,
         val globalAdultProtection: Boolean,
         val blockedDomains: List<String>,
+        val blockedPackages: List<String>,
         val loadedAt: Long
     )
 
@@ -572,6 +573,7 @@ class BarrierAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         mutableConnectionStatus.value = false
         RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
+        dismissAppRestriction()
         return super.onUnbind(intent)
     }
 
@@ -581,6 +583,7 @@ class BarrierAccessibilityService : AccessibilityService() {
         inspections.close()
         serviceScope.cancel()
         RestrictionActivity.dismiss(applicationContext, RestrictionActivity.SOURCE_WEBSITE)
+        dismissAppRestriction()
         super.onDestroy()
     }
 }
