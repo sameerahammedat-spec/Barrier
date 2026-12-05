@@ -105,6 +105,25 @@ class ProtectionCenterUiStateTest {
     }
 
     @Test
+    fun appBlockingIsNotReportedAsEnforcedWithoutOverlayPermission() {
+        val session = Session(
+            name = "App focus",
+            durationMinutes = 30,
+            endTime = System.currentTimeMillis() + 60_000,
+            blockedAppPackages = listOf("com.adobe.scan.android")
+        )
+
+        assertFalse(
+            ProtectionCenterUiState(
+                activeSession = session,
+                usageStatsPermission = true,
+                overlayPermission = false,
+                accessibilityEnabled = false
+            ).sessionRulesEnforced
+        )
+    }
+
+    @Test
     fun sessionRulesAreNotReportedAsEnforcedWhenStoredSessionDataNeedsRecovery() {
         val activeSession = Session(
             name = "Focus",
