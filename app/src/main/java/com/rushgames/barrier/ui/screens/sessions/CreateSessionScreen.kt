@@ -154,7 +154,7 @@ fun CreateSessionScreen(
                 text = when (uiState.appFilterMode) {
                     AppFilterMode.NONE -> "App blocking is off. Your installed apps remain available, subject to other enabled rules."
                     AppFilterMode.BLOCK_SELECTED -> "Only the apps you select below are blocked during this session."
-                    AppFilterMode.ALLOWLIST_ONLY -> "Only the apps you select below remain accessible. Other supported launchable apps are blocked."
+                    AppFilterMode.ALLOWLIST_ONLY -> "Only the apps you select below remain accessible. Other installed third-party apps are blocked. Add essential, banking and payment apps to the allowed list; Barrier’s financial-app protection list is not exhaustive."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
