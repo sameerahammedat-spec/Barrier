@@ -72,6 +72,7 @@ class ProtectionCenterUiStateTest {
             ProtectionCenterUiState(
                 activeSession = session,
                 usageStatsPermission = true,
+                overlayPermission = true,
                 accessibilityEnabled = false,
                 accessibilityServiceConnected = false
             ).sessionRulesEnforced
@@ -99,6 +100,7 @@ class ProtectionCenterUiStateTest {
             ProtectionCenterUiState(
                 activeSession = session,
                 usageStatsPermission = true,
+                overlayPermission = true,
                 accessibilityEnabled = false
             ).sessionRulesEnforced
         )
