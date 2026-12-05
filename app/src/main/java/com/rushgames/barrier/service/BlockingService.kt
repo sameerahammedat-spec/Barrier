@@ -188,6 +188,18 @@ class BlockingService : Service() {
             dismissAppRestriction()
             return
         }
+
+        /*
+         * While BarrierAccessibilityService is connected, it owns app-rule events.
+         * UsageStats remains the fallback when Accessibility is disabled (including
+         * the payment-safety self-disable path). This prevents two engines from
+         * launching duplicate app restriction screens in the same session.
+         */
+        if (BarrierAccessibilityService.connectionStatus.value) {
+            dismissAppRestriction()
+            return
+        }
+
         if (foregroundPackage == packageName) {
             // The restriction Activity itself belongs to Barrier. Keep it visible
             // while it is the top activity; dismiss only after another app takes over.
