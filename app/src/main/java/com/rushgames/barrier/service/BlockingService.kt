@@ -236,7 +236,7 @@ class BlockingService : Service() {
                     blocklistPackages = blocklistPackages,
                     now = now
                 )
-                when (val result = deviceOwnerSuspender.reconcile(desiredPackages)) {
+                when (val result = deviceOwnerSuspender.reconcile(desiredPackages, activeSession.id)) {
                     DeviceOwnerPackageSuspender.Result.NotDeviceOwner ->
                         Log.e("BlockingService", "Device Owner status changed; package suspension is unavailable")
                     is DeviceOwnerPackageSuspender.Result.Applied -> {
