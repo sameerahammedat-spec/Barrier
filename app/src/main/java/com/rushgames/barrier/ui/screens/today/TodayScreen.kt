@@ -132,6 +132,17 @@ fun TodayScreen(
             Spacer(Modifier.height(12.dp))
         }
 
+        if (!uiState.hasOverlayPermission) {
+            PermissionWarningCard(
+                icon = Icons.Outlined.Shield,
+                title = "App Blocking Overlay Required",
+                description = "Grant Display over other apps so Barrier can cover a blocked app when Accessibility is off. Without it, Usage Access can detect apps but cannot reliably display the block screen.",
+                actionLabel = "Grant",
+                onClick = onNavigatePermissions
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+
         if (!uiState.hasAccessibilityPermission) {
             PermissionWarningCard(
                 icon = Icons.Outlined.Accessibility,
