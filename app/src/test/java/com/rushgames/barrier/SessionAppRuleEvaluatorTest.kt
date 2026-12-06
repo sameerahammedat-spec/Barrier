@@ -3,7 +3,6 @@ package com.rushgames.barrier
 import com.rushgames.barrier.data.model.AppFilterMode
 import com.rushgames.barrier.data.model.Session
 import com.rushgames.barrier.data.model.SessionAppRuleEvaluator
-import com.rushgames.barrier.util.FinancialAppPackages
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,6 +46,44 @@ class SessionAppRuleEvaluatorTest {
     }
 
     @Test
+    fun selectedFinancialAppsFollowTheSameBlockSelectedRulesAsOtherApps() {
+        val gpay = "com.google.android.apps.nbu.paisa.user"
+        val phonePe = "com.phonepe.app"
+        val rules = session(
+            AppFilterMode.BLOCK_SELECTED,
+            blocked = listOf(gpay, phonePe)
+        )
+
+        assertTrue(SessionAppRuleEvaluator.shouldBlock(gpay, rules, "com.rushgames.barrier"))
+        assertTrue(SessionAppRuleEvaluator.shouldBlock(phonePe, rules, "com.rushgames.barrier"))
+        assertFalse(
+            SessionAppRuleEvaluator.shouldBlock(
+                "com.example.social",
+                rules,
+                "com.rushgames.barrier"
+            )
+        )
+    }
+
+    @Test
+    fun financialAppsFollowTheSameAllowlistRulesAsOtherApps() {
+        val gpay = "com.google.android.apps.nbu.paisa.user"
+        val rules = session(
+            AppFilterMode.ALLOWLIST_ONLY,
+            allowed = listOf("com.example.mail", gpay)
+        )
+
+        assertFalse(SessionAppRuleEvaluator.shouldBlock(gpay, rules, "com.rushgames.barrier"))
+        assertTrue(
+            SessionAppRuleEvaluator.shouldBlock(
+                "com.phonepe.app",
+                rules,
+                "com.rushgames.barrier"
+            )
+        )
+    }
+
+    @Test
     fun dynamicallyResolvedHomeAndDialerPackagesAreNeverBlocked() {
         val rules = session(AppFilterMode.ALLOWLIST_ONLY, allowed = listOf("com.example.mail"))
         assertFalse(
@@ -63,55 +100,6 @@ class SessionAppRuleEvaluatorTest {
                 rules,
                 "com.rushgames.barrier",
                 setOf("com.oem.home", "com.oem.dialer")
-            )
-        )
-    }
-
-    @Test
-    fun configuredFinancialAppsAreExcludedFromBothSessionModes() {
-        val blockedMode = session(
-            AppFilterMode.BLOCK_SELECTED,
-            blocked = listOf("com.google.android.apps.nbu.paisa.user", "com.phonepe.app")
-        )
-        val allowlistMode = session(
-            AppFilterMode.ALLOWLIST_ONLY,
-            allowed = listOf("com.example.mail")
-        )
-
-        FinancialAppPackages.defaultPackages.forEach { financialPackage ->
-            assertFalse(
-                "Financial app should be protected in BLOCK_SELECTED: $financialPackage",
-                SessionAppRuleEvaluator.shouldBlock(
-                    financialPackage,
-                    blockedMode,
-                    "com.rushgames.barrier",
-                    FinancialAppPackages.defaultPackages
-                )
-            )
-            assertFalse(
-                "Financial app should be protected in ALLOWLIST_ONLY: $financialPackage",
-                SessionAppRuleEvaluator.shouldBlock(
-                    financialPackage,
-                    allowlistMode,
-                    "com.rushgames.barrier",
-                    FinancialAppPackages.defaultPackages
-                )
-            )
-        }
-    }
-
-    @Test
-    fun userCanRemoveAnAppFromTheFinancialExclusionSet() {
-        val rules = session(
-            AppFilterMode.BLOCK_SELECTED,
-            blocked = listOf("com.google.android.apps.nbu.paisa.user")
-        )
-        assertTrue(
-            SessionAppRuleEvaluator.shouldBlock(
-                "com.google.android.apps.nbu.paisa.user",
-                rules,
-                "com.rushgames.barrier",
-                additionalProtectedPackages = emptySet()
             )
         )
     }

@@ -111,6 +111,13 @@ class BarrierAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+
+        // First operation after the null check: reject every non-browser package.
+        // Do not inspect event type, password state, text, source, or window nodes
+        // for banking, payment, or any other non-browser application.
+        val packageName = event.packageName?.toString() ?: return
+        if (packageName !in KnownBrowsers.SUPPORTED_BROWSERS) return
+
         val eventType = event.eventType
         val supportedEvent =
             eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
@@ -129,9 +136,6 @@ class BarrierAccessibilityService : AccessibilityService() {
 
         // Never consume text-change payloads from password fields.
         if (eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED && event.isPassword) return
-
-        val packageName = event.packageName?.toString() ?: return
-        if (packageName !in KnownBrowsers.SUPPORTED_BROWSERS) return
 
         // Accessibility nodes are read on the service callback thread. Only immutable
         // strings cross to the IO worker, avoiding stale node handles and overlapping scans.
