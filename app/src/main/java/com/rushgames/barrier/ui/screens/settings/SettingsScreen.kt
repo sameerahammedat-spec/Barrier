@@ -139,7 +139,7 @@ fun SettingsScreen(
                 icon = Icons.Outlined.Security,
                 iconTint = BarrierGreen,
                 title = "Strict Mode for New Sessions",
-                description = "Start new sessions with in-app cancellation locked. Android can still stop or uninstall Barrier.",
+                description = "Start new sessions with in-app cancellation locked. Device Owner provisioning can add Android-managed restrictions during Strict Mode sessions.",
                 checked = uiState.strictModeGlobal,
                 onToggle = viewModel::toggleStrictMode
             )
