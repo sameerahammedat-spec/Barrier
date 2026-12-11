@@ -49,11 +49,7 @@ object StrictModeDevicePolicyController {
             return SyncResult.NOT_DEVICE_OWNER
         }
 
-        val shouldEnforce = session?.let {
-            it.status == SessionStatus.ACTIVE &&
-                it.isStrictMode &&
-                System.currentTimeMillis() < it.endTime
-        } == true
+        val shouldEnforce = shouldEnforce(session, System.currentTimeMillis())
 
         return try {
             if (shouldEnforce) {
@@ -74,6 +70,12 @@ object StrictModeDevicePolicyController {
             SyncResult.FAILED
         }
     }
+
+
+    internal fun shouldEnforce(session: Session?, now: Long): Boolean =
+        session?.let {
+            it.status == SessionStatus.ACTIVE && it.isStrictMode && now < it.endTime
+        } == true
 
     fun clear(context: Context): SyncResult {
         val appContext = context.applicationContext
