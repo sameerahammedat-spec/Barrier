@@ -9,12 +9,12 @@ plugins {
 
 android {
     namespace = "com.rushgames.barrier"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.rushgames.barrier"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
         multiDexEnabled = true
