@@ -14,7 +14,9 @@ import com.rushgames.barrier.receiver.BarrierDeviceAdminReceiver
  *
  * These restrictions are available only when Barrier has been provisioned as the
  * Device Owner and its Device Admin receiver is active. Ordinary Device Admin
- * activation is not sufficient.
+ * activation is not sufficient. Android does not expose a public Device Owner
+ * user restriction for disabling Accessibility configuration, so this controller
+ * deliberately does not claim to lock that Settings page.
  *
  * The restrictions are time-bounded by the persisted session end time and must be
  * synchronized on service start, boot, and session completion.
@@ -25,8 +27,7 @@ object StrictModeDevicePolicyController {
     private val strictModeRestrictions = listOf(
         UserManager.DISALLOW_INSTALL_APPS,
         UserManager.DISALLOW_UNINSTALL_APPS,
-        UserManager.DISALLOW_APPS_CONTROL,
-        UserManager.DISALLOW_CONFIG_ACCESSIBILITY
+        UserManager.DISALLOW_APPS_CONTROL
     )
 
     enum class SyncResult {
