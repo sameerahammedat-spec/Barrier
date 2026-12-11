@@ -32,6 +32,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showDeviceOwnerInfo by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -214,10 +215,22 @@ fun SettingsScreen(
             )
             SettingsDivider()
             SettingsNavigationRow(
+                icon = Icons.Outlined.Shield,
+                iconTint = BarrierGreen,
+                title = "Managed-device Strict Mode",
+                description = when {
+                    DeviceAdminManager.isDeviceOwner(context) -> "Device Owner active — Android-managed restrictions are available."
+                    DeviceAdminManager.isDeviceAdminActive(context) -> "Device Admin active; Device Owner provisioning is still required for system restrictions."
+                    else -> "Not provisioned. Learn about the optional managed-device setup."
+                },
+                onClick = { showDeviceOwnerInfo = true }
+            )
+            SettingsDivider()
+            SettingsNavigationRow(
                 icon = Icons.Outlined.AdminPanelSettings,
                 iconTint = BarrierRed,
                 title = "Device Administrator",
-                description = if (DeviceAdminManager.isDeviceAdminActive(context)) "Enabled; does not prevent uninstall on standard devices." else "Optional; does not provide anti-uninstall protection.",
+                description = if (DeviceAdminManager.isDeviceAdminActive(context)) "Enabled; ordinary Device Admin alone cannot prevent uninstall." else "Optional legacy admin access; does not provide anti-uninstall protection.",
                 onClick = { DeviceAdminManager.openDeviceAdminSettings(context) }
             )
         }
@@ -236,6 +249,34 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(100.dp))
+    }
+
+    if (showDeviceOwnerInfo) {
+        AlertDialog(
+            onDismissRequest = { showDeviceOwnerInfo = false },
+            title = { Text("Managed-device Strict Mode") },
+            text = {
+                Text(
+                    if (DeviceAdminManager.isDeviceOwner(context)) {
+                        "Barrier is provisioned as Device Owner. During an active Strict Mode session, Android-managed restrictions can block app installation, uninstallation, app controls, and changes to Accessibility settings. Restrictions are reconciled against the saved session end time."
+                    } else {
+                        "Ordinary Device Administrator activation is not enough. Android only grants these system restrictions to a properly provisioned Device Owner. Provisioning a personal device generally requires a factory reset and managed-device enrollment. This is optional and should be done only on a dedicated test device after backing up your data. Without Device Owner, Barrier still uses its existing in-app session protections."
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showDeviceOwnerInfo = false }) { Text("Got it") }
+            },
+            dismissButton = {
+                if (!DeviceAdminManager.isDeviceAdminActive(context)) {
+                    TextButton(onClick = {
+                        showDeviceOwnerInfo = false
+                        DeviceAdminManager.openDeviceAdminSettings(context)
+                    }) { Text("Enable Device Admin") }
+                }
+            }
+        )
     }
 
     // Theme dialog
