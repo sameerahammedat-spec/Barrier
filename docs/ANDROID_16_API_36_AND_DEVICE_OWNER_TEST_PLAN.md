@@ -17,6 +17,8 @@ The project intentionally remains on AGP 8.x for this migration. Moving to AGP 9
 - Android 16 changes large-screen behavior for apps targeting API 36: orientation, aspect-ratio and resizability restrictions can be ignored on qualifying large-screen devices. The session launcher grid now uses adaptive columns rather than a fixed four-column layout.
 - Verify the main Compose screens, dialogs, app picker, restriction screen and strict-alarm screen on a phone and a tablet/foldable emulator. Check landscape, split-screen, font scaling and keyboard resize.
 - Device Owner user restrictions remain independent of target SDK. Test actual policy application on a dedicated Device Owner test device; an ordinary emulator/app install is not proof of enforcement.
+- Predictive Back is enabled by default for apps targeting API 36 on Android 16. The app uses Compose `BackHandler`; verify back-to-home, cross-activity navigation, the restriction screen, and Strict Alarm emergency flow with gesture navigation.
+- Android 16 also adjusts JobScheduler execution quotas. WorkManager 2.12.0 is included; verify session expiry and reboot recovery after prolonged background/idle periods. The AlarmManager expiry path is a secondary reconciliation trigger, not a guarantee of exact delivery.
 - Do not claim that Barrier can lock Android Accessibility settings. Android exposes no public Device Owner user restriction for that setting.
 
 ## Required local verification
