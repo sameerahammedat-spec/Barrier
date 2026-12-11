@@ -211,6 +211,17 @@ class CreateSessionViewModel @Inject constructor(
                 return@launch
             }
             createdSessionId = sessionId
+            if (session.isStrictMode) {
+                val policyResult = com.rushgames.barrier.util.StrictModeDevicePolicyController.sync(context, session.copy(status = SessionStatus.ACTIVE))
+                if (policyResult == com.rushgames.barrier.util.StrictModeDevicePolicyController.SyncResult.FAILED) {
+                    sessionRepository.failSessionStart(sessionId)
+                    createdSessionId = null
+                    _uiState.update {
+                        it.copy(isSaving = false, saveError = "Android rejected the Strict Mode device policy. No session was started. Check Device Owner provisioning and try again.")
+                    }
+                    return@launch
+                }
+            }
             com.rushgames.barrier.worker.SessionExpirationWorker.scheduleExpiration(
                 context,
                 sessionId,
