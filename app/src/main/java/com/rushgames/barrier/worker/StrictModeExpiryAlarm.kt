@@ -71,6 +71,12 @@ class StrictModeExpiryReceiver : BroadcastReceiver() {
                 val activeSession = sessionRepository.getActiveSessionOnce()
                 val result = StrictModeDevicePolicyController.sync(appContext, activeSession)
                 Log.i("BarrierStrictExpiry", "Expiry reconciliation completed: $result")
+                if (activeSession != null && activeSession.isStrictMode &&
+                    activeSession.endTime > System.currentTimeMillis()
+                ) {
+                    // Handles early delivery after a wall-clock change without losing cleanup.
+                    StrictModeExpiryAlarm.schedule(appContext, activeSession.id, activeSession.endTime)
+                }
                 if (activeSession == null) {
                     appContext.stopService(Intent(appContext, BlockingService::class.java))
                 }
