@@ -37,6 +37,13 @@ class BootReceiver : BroadcastReceiver() {
                     Log.d("BarrierBoot", "Restoring active session: '${activeSession.name}'")
                     val remainingMs = activeSession.endTime - now
                     SessionExpirationWorker.scheduleExpiration(context, activeSession.id, remainingMs)
+                    if (activeSession.isStrictMode) {
+                        com.rushgames.barrier.worker.StrictModeExpiryAlarm.schedule(
+                            context,
+                            activeSession.id,
+                            activeSession.endTime
+                        )
+                    }
 
                     if (PermissionManager.hasUsageStatsPermission(context)) {
                         runCatching {
