@@ -38,6 +38,42 @@ class StrictModeDevicePolicyControllerTest {
         assertFalse(StrictModeDevicePolicyController.shouldEnforce(session, now))
     }
 
+
+    @Test
+    fun doesNotApplyPoliciesForPausedSession() {
+        val now = 1_800_000_000_000L
+        val session = Session(
+            name = "Paused strict focus",
+            durationMinutes = 60,
+            startTime = now - 1_000L,
+            endTime = now + 60_000L,
+            status = SessionStatus.PAUSED,
+            isStrictMode = true
+        )
+
+        assertFalse(StrictModeDevicePolicyController.shouldEnforce(session, now))
+    }
+
+    @Test
+    fun doesNotApplyPoliciesForCompletedSession() {
+        val now = 1_800_000_000_000L
+        val session = Session(
+            name = "Completed strict focus",
+            durationMinutes = 60,
+            startTime = now - 120_000L,
+            endTime = now + 60_000L,
+            status = SessionStatus.COMPLETED,
+            isStrictMode = true
+        )
+
+        assertFalse(StrictModeDevicePolicyController.shouldEnforce(session, now))
+    }
+
+    @Test
+    fun doesNotApplyPoliciesWhenThereIsNoSession() {
+        assertFalse(StrictModeDevicePolicyController.shouldEnforce(null, 1_800_000_000_000L))
+    }
+
     @Test
     fun doesNotApplyPoliciesAfterSessionExpiry() {
         val now = 1_800_000_000_000L
