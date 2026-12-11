@@ -182,9 +182,7 @@ class BarrierAccessibilityService : AccessibilityService() {
                         node.className?.toString()?.contains("EditText", ignoreCase = true) == true
                     val text = node.text?.toString()?.trim().orEmpty()
                     val description = node.contentDescription?.toString()?.trim().orEmpty()
-                    val hint = if (android.os.Build.VERSION.SDK_INT >= 26) {
-                        node.hintText?.toString()?.trim().orEmpty()
-                    } else ""
+                    val hint = node.hintText?.toString()?.trim().orEmpty()
 
                     if (text.isNotEmpty()) {
                         if (pageText.length < MAX_PAGE_TEXT_CHARS) {

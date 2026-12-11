@@ -91,8 +91,9 @@ object PermissionManager {
     }
 
     fun openBatteryOptimizationSettings(context: Context) {
-        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-            data = Uri.parse("package:${context.packageName}")
+        // Open the system list so the user can make an informed choice.
+        // Avoid the direct exemption request, which is restricted by Google Play policy.
+        val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
         context.startActivity(intent)

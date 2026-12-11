@@ -261,7 +261,7 @@ fun CreateSessionScreen(
             OptionToggleRow(
                 icon = Icons.Outlined.Security,
                 title = "Strict Mode",
-                description = "Prevents cancellation and additionally freezes every attached blocklist while this session is active: you cannot delete, disable, or change its apps and websites. Android can still force-stop or uninstall Barrier.",
+                description = "Prevents in-app cancellation and freezes attached blocklists. If Barrier is provisioned as Device Owner, Android can additionally restrict app installation, uninstallation, app controls, and Accessibility settings until the session expires. Otherwise, system-level restrictions are unavailable.",
                 checked = uiState.isStrictMode,
                 onToggle = viewModel::toggleStrictMode
             )

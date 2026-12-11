@@ -26,6 +26,7 @@ import com.rushgames.barrier.data.repository.SessionRepository
 import com.rushgames.barrier.util.ProtectedAppPackages
 import com.rushgames.barrier.ui.screens.restriction.RestrictionActivity
 import com.rushgames.barrier.util.PermissionManager
+import com.rushgames.barrier.util.StrictModeDevicePolicyController
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -106,6 +107,7 @@ class BlockingService : Service() {
         lastBlockedTimestamp = 0L
         monitoringJob = serviceScope.launch {
             if (preferences.storageRecoveryNotice.first() != null || StoredDataRecoveryReporter.hasCorruption) {
+                StrictModeDevicePolicyController.clear(this@BlockingService)
                 Log.e("BlockingService", "Session monitoring paused until saved session data is repaired")
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -122,24 +124,29 @@ class BlockingService : Service() {
 
                 val activeSession = sessionRepository.getActiveSessionOnce()
                 if (StoredDataRecoveryReporter.hasCorruption) {
+                    StrictModeDevicePolicyController.clear(this@BlockingService)
                     Log.e("BlockingService", "Session rules paused because saved rule data is corrupt")
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@launch
                 }
                 if (activeSession == null) {
+                    StrictModeDevicePolicyController.sync(this@BlockingService, null)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@launch
                 }
                 if (activeSession.endTime <= System.currentTimeMillis()) {
                     sessionRepository.completeSession(activeSession.id)
+                    StrictModeDevicePolicyController.sync(this@BlockingService, null)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@launch
                 }
+                StrictModeDevicePolicyController.sync(this@BlockingService, activeSession)
                 checkForegroundApp(activeSession)
                 if (StoredDataRecoveryReporter.hasCorruption) {
+                    StrictModeDevicePolicyController.clear(this@BlockingService)
                     Log.e("BlockingService", "Stopping monitoring after a corrupt session value was detected")
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
