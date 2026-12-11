@@ -17,6 +17,11 @@ object DeviceAdminManager {
         return dpm.isAdminActive(getAdminComponent(context))
     }
 
+    fun isDeviceOwner(context: Context): Boolean {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        return dpm.isDeviceOwnerApp(context.packageName)
+    }
+
     fun openDeviceAdminSettings(context: Context) {
         val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, getAdminComponent(context))
