@@ -227,6 +227,13 @@ class CreateSessionViewModel @Inject constructor(
                 sessionId,
                 durationMs
             )
+            if (session.isStrictMode) {
+                com.rushgames.barrier.worker.StrictModeExpiryAlarm.schedule(
+                    context,
+                    sessionId,
+                    session.endTime
+                )
+            }
             val serviceIntent = android.content.Intent(
                 context,
                 com.rushgames.barrier.service.BlockingService::class.java
