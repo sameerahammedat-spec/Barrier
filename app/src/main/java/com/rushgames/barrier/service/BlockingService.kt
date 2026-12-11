@@ -107,6 +107,7 @@ class BlockingService : Service() {
         lastBlockedTimestamp = 0L
         monitoringJob = serviceScope.launch {
             if (preferences.storageRecoveryNotice.first() != null || StoredDataRecoveryReporter.hasCorruption) {
+                StrictModeDevicePolicyController.clear(this@BlockingService)
                 Log.e("BlockingService", "Session monitoring paused until saved session data is repaired")
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -145,6 +146,7 @@ class BlockingService : Service() {
                 StrictModeDevicePolicyController.sync(this@BlockingService, activeSession)
                 checkForegroundApp(activeSession)
                 if (StoredDataRecoveryReporter.hasCorruption) {
+                    StrictModeDevicePolicyController.clear(this@BlockingService)
                     Log.e("BlockingService", "Stopping monitoring after a corrupt session value was detected")
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
