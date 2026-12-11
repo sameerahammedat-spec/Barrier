@@ -8,6 +8,7 @@ import com.rushgames.barrier.data.model.SessionStatus
 import com.rushgames.barrier.data.repository.SessionRepository
 import com.rushgames.barrier.service.BlockingService
 import com.rushgames.barrier.util.PermissionManager
+import com.rushgames.barrier.util.StrictModeDevicePolicyController
 import com.rushgames.barrier.worker.SessionExpirationWorker
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +32,7 @@ class BootReceiver : BroadcastReceiver() {
                 val now = System.currentTimeMillis()
                 sessionRepository.completeExpiredSessions(now)
                 val activeSession = sessionRepository.getActiveSessionOnce()
+                StrictModeDevicePolicyController.sync(context, activeSession)
                 if (activeSession != null && activeSession.status == SessionStatus.ACTIVE) {
                     Log.d("BarrierBoot", "Restoring active session: '${activeSession.name}'")
                     val remainingMs = activeSession.endTime - now
