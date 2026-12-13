@@ -72,7 +72,6 @@
         <activity
             android:name="com.rushgames.barrier.ui.screens.restriction.RestrictionActivity"
             android:exported="false"
-            android:launchMode="singleInstance"
             android:theme="@style/Theme.Barrier" />
 
         <activity
@@ -140,7 +139,7 @@
             tools:node="merge">
             <meta-data
                 android:name="androidx.work.WorkManagerInitializer"
-                android:value="androidx.startup"
+                android:value="androidx.work.WorkManagerInitializer"
                 tools:node="remove" />
         </provider>
 
