@@ -262,10 +262,16 @@ class BlockingService : Service() {
         )
 
         Log.w("BlockingService", "Enforcing app restriction package=$pkg label=$label")
-        runCatching {
-            RestrictionActivity.start(applicationContext, label, reason)
-        }.onFailure { cause ->
-            Log.e("BlockingService", "Could not launch app restriction screen for package=$pkg", cause)
+        val delegated = BarrierAccessibilityService.requestAppRestriction(label, reason)
+        if (delegated) {
+            Log.i("BlockingService", "Delegated app restriction presentation to the bound AccessibilityService")
+        } else {
+            Log.w("BlockingService", "AccessibilityService bridge is unavailable; attempting direct restriction launch")
+            runCatching {
+                RestrictionActivity.start(applicationContext, label, reason)
+            }.onFailure { cause ->
+                Log.e("BlockingService", "Could not launch app restriction screen for package=$pkg", cause)
+            }
         }
     }
 
