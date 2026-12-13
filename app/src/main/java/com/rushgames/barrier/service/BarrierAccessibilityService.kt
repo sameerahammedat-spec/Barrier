@@ -66,13 +66,7 @@ class BarrierAccessibilityService : AccessibilityService() {
          */
         fun requestAppRestriction(appName: String, reason: String): Boolean {
             val service = connectedInstance ?: return false
-            Handler(Looper.getMainLooper()).post {
-                runCatching {
-                    RestrictionActivity.start(service, appName, reason)
-                }.onFailure {
-                    Log.e(TAG, "Could not present delegated app restriction", it)
-                }
-            }
+            service.presentRestriction(appName, reason)
             return true
         }
     }
@@ -348,6 +342,16 @@ class BarrierAccessibilityService : AccessibilityService() {
         return RuleSnapshot(session, globalAdult, blockedDomains, now).also { cachedRules = it }
     }
 
+    private fun presentRestriction(appName: String, reason: String) {
+        Handler(Looper.getMainLooper()).post {
+            runCatching {
+                RestrictionActivity.start(this, appName, reason)
+            }.onFailure {
+                Log.e(TAG, "Could not present restriction for $appName", it)
+            }
+        }
+    }
+
     private suspend fun blockWebsite(domain: String, reason: String, sessionId: Long?, browserPackage: String) {
         val blockKey = "$browserPackage|$domain"
         val now = System.currentTimeMillis()
@@ -367,9 +371,7 @@ class BarrierAccessibilityService : AccessibilityService() {
             )
         }.onFailure { Log.e(TAG, "Could not save blocked website attempt", it) }
 
-        runCatching {
-            RestrictionActivity.start(applicationContext, "Website ($domain)", reason)
-        }.onFailure { Log.e(TAG, "Could not launch website restriction screen", it) }
+        presentRestriction("Website ($domain)", reason)
     }
 
     private fun logCaptureDiagnostic(message: String) {
