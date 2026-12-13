@@ -73,6 +73,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    // Google Play subscriptions and free-trial offers.
+    implementation(libs.google.play.billing)
 
     // Hilt DI
     implementation(libs.hilt.android)
