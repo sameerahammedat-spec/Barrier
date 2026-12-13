@@ -68,6 +68,7 @@ class BarrierAccessibilityService : AccessibilityService() {
     private var lastContentCaptureAt = 0L
     private var lastBlockedKey: String? = null
     private var lastBlockedAt = 0L
+    private var lastCaptureDiagnosticAt = 0L
 
     private data class BrowserSnapshot(
         val packageName: String,
@@ -133,7 +134,10 @@ class BarrierAccessibilityService : AccessibilityService() {
 
         // Accessibility nodes are read on the service callback thread. Only immutable
         // strings cross to the IO worker, avoiding stale node handles and overlapping scans.
-        val root = rootInActiveWindow ?: return
+        val root = rootInActiveWindow ?: run {
+            logCaptureDiagnostic("No active browser accessibility window for package=$packageName")
+            return
+        }
         // Window switches can race event delivery. Reject a root from any package other
         // than the supported browser that emitted this event (including financial apps).
         if (!BrowserEventIsolation.shouldInspectRoot(
@@ -151,7 +155,10 @@ class BarrierAccessibilityService : AccessibilityService() {
                 .getOrNull()
         } finally {
             root.recycle()
-        } ?: return
+        } ?: run {
+            logCaptureDiagnostic("Could not extract a usable address-bar URL from browser=$packageName")
+            return
+        }
 
         inspections.trySend(snapshot)
     }
@@ -224,10 +231,20 @@ class BarrierAccessibilityService : AccessibilityService() {
 
         val rules = loadRuleSnapshot(now)
         val session = rules.session
-        if (session == null && !rules.globalAdultProtection) return
+        if (session == null && !rules.globalAdultProtection) {
+            Log.d(TAG, "Browser URL observed but no active website rule is enabled")
+            return
+        }
 
         val domain = Level1UrlFilter.extractDomain(snapshot.url)
-        if (domain.isBlank()) return
+        if (domain.isBlank()) {
+            Log.w(TAG, "URL snapshot did not contain a valid domain")
+            return
+        }
+        Log.i(
+            TAG,
+            "Website rule evaluation domain=$domain session=${session?.name ?: "none"} mode=${session?.websiteFilterMode ?: "none"} blockedDomains=${rules.blockedDomains.size} allowedDomains=${session?.allowedWebsites?.size ?: 0} adultProtection=${rules.globalAdultProtection || session?.blockAdultContent == true || session?.websiteFilterMode == WebsiteFilterMode.ADULT_PROTECTION}"
+        )
         val blockKey = "${snapshot.packageName}|$domain"
 
         // Check explicit domain rules first: this is the fastest and most deterministic path.
@@ -329,6 +346,14 @@ class BarrierAccessibilityService : AccessibilityService() {
         runCatching {
             RestrictionActivity.start(applicationContext, "Website ($domain)", reason)
         }.onFailure { Log.e(TAG, "Could not launch website restriction screen", it) }
+    }
+
+    private fun logCaptureDiagnostic(message: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastCaptureDiagnosticAt >= 5_000L) {
+            lastCaptureDiagnosticAt = now
+            Log.w(TAG, message)
+        }
     }
 
     override fun onInterrupt() {
