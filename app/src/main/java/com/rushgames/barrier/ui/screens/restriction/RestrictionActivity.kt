@@ -37,7 +37,7 @@ class RestrictionActivity : ComponentActivity() {
             val intent = Intent(context, RestrictionActivity::class.java).apply {
                 putExtra(EXTRA_BLOCKED_APP_NAME, appName)
                 putExtra(EXTRA_REASON, reason)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
             }
             context.startActivity(intent)
         }
