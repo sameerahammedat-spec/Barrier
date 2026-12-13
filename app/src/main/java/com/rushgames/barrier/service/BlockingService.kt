@@ -59,6 +59,7 @@ class BlockingService : Service() {
     private var lastUsageQueryTimestamp: Long = 0L
     private var lastForegroundEventTimestamp: Long = Long.MIN_VALUE
     private var lastKnownForegroundPackage: String? = null
+    private var lastLoggedForegroundPackage: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -181,7 +182,17 @@ class BlockingService : Service() {
             lastNotificationRemainingMinute = remainingMinutes
         }
 
-        val foregroundPackage = getForegroundPackageName() ?: return
+        val foregroundPackage = getForegroundPackageName() ?: run {
+            Log.d("BlockingService", "No foreground package resolved from UsageEvents")
+            return
+        }
+        if (foregroundPackage != lastLoggedForegroundPackage) {
+            lastLoggedForegroundPackage = foregroundPackage
+            Log.i(
+                "BlockingService",
+                "Foreground package=$foregroundPackage session=${activeSession.name} appMode=${activeSession.appFilterMode} blockedApps=${activeSession.blockedAppPackages.size} allowedApps=${activeSession.allowedAppPackages.size} blocklists=${activeSession.blocklistIds.size}"
+            )
+        }
         if (foregroundPackage == packageName) return
 
         val ignored = setOf(
@@ -203,7 +214,11 @@ class BlockingService : Service() {
         }.getOrDefault(foregroundPackage)
 
         // Use the same pure rule evaluator with the device-specific protected packages.
-        if (SessionAppRuleEvaluator.shouldBlock(foregroundPackage, activeSession, packageName, protectedPackages)) {
+        val blockedBySessionRule = SessionAppRuleEvaluator.shouldBlock(
+            foregroundPackage, activeSession, packageName, protectedPackages
+        )
+        if (blockedBySessionRule) {
+            Log.w("BlockingService", "App rule matched package=$foregroundPackage mode=${activeSession.appFilterMode}")
             val reason = when (activeSession.appFilterMode) {
                 AppFilterMode.BLOCK_SELECTED -> "Selected app blocked during session '${activeSession.name}'"
                 AppFilterMode.ALLOWLIST_ONLY -> "App is not in the session allowlist '${activeSession.name}'"
@@ -226,6 +241,7 @@ class BlockingService : Service() {
         if (blocklistIds.isNotEmpty()) {
             val blockedPackages = blocklistRepository.getBlockedPackageNamesForBlocklists(blocklistIds)
             if (blockedPackages.contains(foregroundPackage)) {
+                Log.w("BlockingService", "App blocklist matched package=$foregroundPackage blocklistIds=$blocklistIds")
                 triggerBlock(foregroundPackage, appLabel, "Blocked by session blocklist ('${activeSession.name}')", activeSession.id)
                 return
             }
@@ -245,7 +261,12 @@ class BlockingService : Service() {
             )
         )
 
-        RestrictionActivity.start(applicationContext, label, reason)
+        Log.w("BlockingService", "Enforcing app restriction package=$pkg label=$label")
+        runCatching {
+            RestrictionActivity.start(applicationContext, label, reason)
+        }.onFailure { cause ->
+            Log.e("BlockingService", "Could not launch app restriction screen for package=$pkg", cause)
+        }
     }
 
     private fun getForegroundPackageName(): String? {
