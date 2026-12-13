@@ -3,6 +3,8 @@ package com.rushgames.barrier.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -52,6 +54,27 @@ class BarrierAccessibilityService : AccessibilityService() {
 
         private val mutableConnectionStatus = MutableStateFlow(false)
         val connectionStatus: StateFlow<Boolean> = mutableConnectionStatus.asStateFlow()
+
+        @Volatile
+        private var connectedInstance: BarrierAccessibilityService? = null
+
+        /**
+         * UsageStats monitoring runs in a foreground service, which is not by itself
+         * a reliable Android background-activity-launch exemption. Delegate app
+         * restriction presentation to this system-bound AccessibilityService.
+         * Its event package scope remains restricted to supported browsers.
+         */
+        fun requestAppRestriction(appName: String, reason: String): Boolean {
+            val service = connectedInstance ?: return false
+            Handler(Looper.getMainLooper()).post {
+                runCatching {
+                    RestrictionActivity.start(service, appName, reason)
+                }.onFailure {
+                    Log.e(TAG, "Could not present delegated app restriction", it)
+                }
+            }
+            return true
+        }
     }
 
     @Inject lateinit var sessionRepository: SessionRepository
@@ -107,6 +130,7 @@ class BarrierAccessibilityService : AccessibilityService() {
                     .onFailure { Log.e(TAG, "Website inspection failed safely", it) }
             }
         }
+        connectedInstance = this
         mutableConnectionStatus.value = true
         Log.i(TAG, "Browser URL enforcement connected for ${KnownBrowsers.SUPPORTED_BROWSERS.size} supported browsers")
     }
@@ -361,11 +385,13 @@ class BarrierAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        if (connectedInstance === this) connectedInstance = null
         mutableConnectionStatus.value = false
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
+        if (connectedInstance === this) connectedInstance = null
         mutableConnectionStatus.value = false
         inspectionJob?.cancel()
         inspections.close()
