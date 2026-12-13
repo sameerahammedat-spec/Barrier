@@ -1,4 +1,5 @@
 [versions]
+googlePlayBilling = "9.2.1"
 agp = "8.13.2"
 coreKtx = "1.17.0"
 junit = "4.13.2"
@@ -45,6 +46,7 @@ workRuntimeKtx = "2.12.0"
 hiltWork = "1.2.0"
 
 [libraries]
+google-play-billing = { group = "com.android.billingclient", name = "billing", version.ref = "googlePlayBilling" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
