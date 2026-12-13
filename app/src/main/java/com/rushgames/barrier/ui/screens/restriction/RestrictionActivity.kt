@@ -17,6 +17,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,28 +40,47 @@ class RestrictionActivity : ComponentActivity() {
             val intent = Intent(context, RestrictionActivity::class.java).apply {
                 putExtra(EXTRA_BLOCKED_APP_NAME, appName)
                 putExtra(EXTRA_REASON, reason)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
+                // Reuse the existing Barrier task/activity instead of creating a dedicated
+                // singleInstance task for every blocked app or website.
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION
             }
             context.startActivity(intent)
         }
     }
 
+    private var blockedTarget by mutableStateOf("This Application")
+    private var restrictionReason by mutableStateOf("Active Barrier Focus Session")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
-        val appName = intent.getStringExtra(EXTRA_BLOCKED_APP_NAME) ?: "This Application"
-        val reason = intent.getStringExtra(EXTRA_REASON) ?: "Active Barrier Focus Session"
+        applyRestrictionIntent(intent)
 
         setContent {
             BarrierTheme(darkTheme = true) {
                 RestrictionScreen(
-                    appName = appName,
-                    reason = reason,
+                    appName = blockedTarget,
+                    reason = restrictionReason,
                     onGoHome = { goHome() }
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // singleTop/CLEAR_TOP reuses this Activity. Refresh Compose state so a website
+        // restriction cannot keep showing the previous blocked application's name.
+        applyRestrictionIntent(intent)
+    }
+
+    private fun applyRestrictionIntent(source: Intent?) {
+        blockedTarget = source?.getStringExtra(EXTRA_BLOCKED_APP_NAME) ?: "This Application"
+        restrictionReason = source?.getStringExtra(EXTRA_REASON) ?: "Active Barrier Focus Session"
     }
 
     private fun goHome() {
@@ -83,7 +105,7 @@ fun RestrictionScreen(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = Color(0xFF0F172A) // Premium slate dark background
+        color = Color(0xFF0F172A)
     ) {
         Column(
             modifier = Modifier
@@ -94,10 +116,7 @@ fun RestrictionScreen(
         ) {
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Shield Icon & Status Header
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     modifier = Modifier
                         .size(96.dp)
@@ -108,13 +127,12 @@ fun RestrictionScreen(
                     Icon(
                         imageVector = Icons.Default.Shield,
                         contentDescription = "Shield",
-                        tint = Color(0xFF10B981), // Barrier Green
+                        tint = Color(0xFF10B981),
                         modifier = Modifier.size(56.dp)
                     )
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
-
                 Text(
                     text = "BARRIER",
                     fontSize = 14.sp,
@@ -122,9 +140,7 @@ fun RestrictionScreen(
                     letterSpacing = 2.sp,
                     color = Color(0xFF94A3B8)
                 )
-
                 Spacer(modifier = Modifier.height(8.dp))
-
                 Text(
                     text = "$appName is Restricted",
                     fontSize = 24.sp,
@@ -132,9 +148,7 @@ fun RestrictionScreen(
                     color = Color.White,
                     textAlign = TextAlign.Center
                 )
-
                 Spacer(modifier = Modifier.height(12.dp))
-
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = Color(0xFF1E293B)
@@ -159,7 +173,6 @@ fun RestrictionScreen(
                 }
             }
 
-            // Central Information Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -177,7 +190,7 @@ fun RestrictionScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "This app is currently blocked according to your active session rules. Take a breath and get back to your focus goal.",
+                        text = "This app or website is currently blocked according to your active session rules. Take a breath and get back to your focus goal.",
                         fontSize = 14.sp,
                         color = Color(0xFF94A3B8),
                         textAlign = TextAlign.Center,
@@ -186,7 +199,6 @@ fun RestrictionScreen(
                 }
             }
 
-            // Home Action Button
             Button(
                 onClick = onGoHome,
                 modifier = Modifier
