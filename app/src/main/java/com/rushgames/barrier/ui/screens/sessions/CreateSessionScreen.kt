@@ -146,6 +146,11 @@ fun CreateSessionScreen(
 
             // App rules are independent of website filtering.
             SectionLabel("App Blocking")
+            Text(
+                "App blocking is OFF by default. To block installed apps, choose Block Selected below, then tap Choose Apps to Block and select the apps. Website rules are configured separately.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             AppFilterModeSelector(
                 selected = uiState.appFilterMode,
                 onSelect = viewModel::setAppFilterMode
@@ -176,6 +181,19 @@ fun CreateSessionScreen(
                             "$selectedCount app(s) selected"
                         }
                     )
+                }
+            } else {
+                OutlinedButton(
+                    onClick = {
+                        viewModel.setAppFilterMode(AppFilterMode.BLOCK_SELECTED)
+                        showAppPicker = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Set Up App Blocking")
                 }
             }
 
