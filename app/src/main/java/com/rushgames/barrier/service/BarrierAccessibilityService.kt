@@ -105,11 +105,12 @@ class BarrierAccessibilityService : AccessibilityService() {
 
         // Keep Accessibility scoped to browser website checks only.
         val scopedInfo = serviceInfo
-        // Match Stay Focused's observed event scope: window transitions and content changes.
-        // View-text-change events are not required for our URL extraction path.
+        // Include address-bar text changes so URL rules can be evaluated as soon as
+        // a supported browser exposes the destination, not only after page content changes.
         scopedInfo.eventTypes =
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
+                AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
         scopedInfo.packageNames = KnownBrowsers.SUPPORTED_BROWSERS.toTypedArray()
         // The browser URL extractor needs resource IDs; do not inherit broader flags.
         scopedInfo.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
@@ -141,10 +142,13 @@ class BarrierAccessibilityService : AccessibilityService() {
         val eventType = event.eventType
         val supportedEvent =
             eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-                eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+                eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
         if (!supportedEvent) return
 
-        if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+        // Address-bar text changes are the earliest accessibility signal available
+        // to this browser-only approach. Do not throttle them behind page-content events.
+        if (eventType != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
             val now = System.currentTimeMillis()
             if (now - lastContentCaptureAt < CONTENT_EVENT_THROTTLE_MS) return
             lastContentCaptureAt = now
