@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "911552462904",
+    "project_id": "barrier-1ff0e",
+    "storage_bucket": "barrier-1ff0e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:911552462904:android:17d17bbbc797d2c13226cd",
+        "android_client_info": {
+          "package_name": "com.rushgames.barrier"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyDBzpi2EbV2DSYbxJa-AM_ntEB3gA8mNww"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
