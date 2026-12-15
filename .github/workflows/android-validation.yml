@@ -5,6 +5,7 @@ on:
     branches:
       - feature/strict-device-owner-enforcement
       - fix/enforcement-diagnostics-and-session-setup
+      - feature/play-subscription-trial-gating
   pull_request:
     branches:
       - experiment/accessibility-event-parity

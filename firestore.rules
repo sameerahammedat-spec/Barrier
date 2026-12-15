@@ -1,0 +1,17 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Entitlements are written only by trusted Admin SDK backend code.
+    // An authenticated user may read only their own current entitlement.
+    match /users/{userId}/entitlement/{document=**} {
+      allow get, list: if request.auth != null && request.auth.uid == userId;
+      allow create, update, delete: if false;
+    }
+
+    // Keep all other collections closed until an explicit least-privilege
+    // rule is designed for the corresponding feature.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
