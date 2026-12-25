@@ -59,6 +59,7 @@ class BlockingService : Service() {
     private var lastUsageQueryTimestamp: Long = 0L
     private var lastForegroundEventTimestamp: Long = Long.MIN_VALUE
     private var lastKnownForegroundPackage: String? = null
+    private var lastKnownForegroundClassName: String? = null
     private var lastLoggedForegroundPackage: String? = null
 
     override fun onCreate() {
@@ -103,6 +104,7 @@ class BlockingService : Service() {
         lastUsageQueryTimestamp = 0L
         lastForegroundEventTimestamp = Long.MIN_VALUE
         lastKnownForegroundPackage = null
+        lastKnownForegroundClassName = null
         lastNotificationRemainingMinute = null
         lastBlockedPkg = null
         lastBlockedTimestamp = 0L
@@ -299,12 +301,27 @@ class BlockingService : Service() {
                 ) {
                     lastForegroundEventTimestamp = event.timeStamp
                     lastKnownForegroundPackage = event.packageName
+                    lastKnownForegroundClassName = event.className
+                } else if (
+                    ForegroundUsageEventResolver.isBackgroundTransition(event.eventType, Build.VERSION.SDK_INT) &&
+                    event.timeStamp >= lastForegroundEventTimestamp &&
+                    ForegroundUsageEventResolver.shouldClearForeground(
+                        lastKnownForegroundPackage,
+                        lastKnownForegroundClassName,
+                        event.packageName,
+                        event.className
+                    )
+                ) {
+                    lastForegroundEventTimestamp = event.timeStamp
+                    lastKnownForegroundPackage = null
+                    lastKnownForegroundClassName = null
                 }
             }
             lastUsageQueryTimestamp = endTime
             lastKnownForegroundPackage
         } catch (cause: SecurityException) {
             lastKnownForegroundPackage = null
+            lastKnownForegroundClassName = null
             lastUsageQueryTimestamp = 0L
             lastForegroundEventTimestamp = Long.MIN_VALUE
             Log.w("BlockingService", "Usage Access was revoked while reading app events", cause)
