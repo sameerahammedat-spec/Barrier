@@ -1,62 +1,53 @@
-# Barrier subscription backend setup
+# Barrier Firebase subscription backend setup
 
-This repository intentionally contains no Supabase URL, anon key, service-role key,
-Google service-account JSON, or other deployment secret.
+This repository uses Firebase Authentication, Cloud Firestore and Firebase Cloud Functions. The former Supabase setup is not part of the selected implementation.
 
 ## Product contract
 
-- Google Play subscription product ID: `barrier_premium_yearly`
-- Product type: subscription
-- Base plan: yearly auto-renewing
-- Introductory offer: one eligible 14-day free-trial phase
-- All Barrier features are available while the verified subscription entitlement is valid.
-- There is no permanently free tier.
+- Package: `com.rushgames.barrier`
+- Google Play product ID: `barrier_premium_yearly`
+- Product type: yearly auto-renewing subscription
+- Introductory offer: eligible 14-day free trial
+- Full access only while a Google Play subscription is verified as trial/active/valid.
+- No permanently free tier and no client-created trial clock.
 
-Create the subscription and offer in Play Console. The Billing Library only displays
-offers that Google Play says are eligible for the current Play account. The app must
-not create its own trial clock or grant a trial merely because the user installed it.
+## Implemented backend endpoints
 
-## Supabase setup
+- Callable function: `verifyBarrierSubscription`
+  - Requires Firebase Authentication and Firebase App Check.
+  - Accepts only the configured product ID and purchase token.
+  - Re-queries Google Play Developer API using server application credentials.
+  - Writes `users/{uid}/entitlement/current` using Admin SDK.
+  - Prevents the same purchase token from being linked to two Barrier accounts.
+- Pub/Sub function: `reconcilePlaySubscription`
+  - Subscribes to topic `play-rtdn`.
+  - Deduplicates processed message IDs.
+  - Re-queries Google Play; notification payload is not treated as authoritative state.
+  - Updates the server-owned entitlement.
 
-1. Create a Supabase project.
-2. Apply `supabase/migrations/20261213000100_subscription_entitlements.sql`.
-3. Create a Supabase Auth provider (email/password is sufficient for the first version).
-4. Deploy the `verify-subscription` Edge Function.
-5. Configure these Edge Function secrets:
-   - `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`
-   - `GOOGLE_PLAY_PACKAGE_NAME=com.rushgames.barrier`
-   - `GOOGLE_PLAY_SUBSCRIPTION_PRODUCT_ID=barrier_premium_yearly`
-6. Configure Supabase's standard `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and
-   `SUPABASE_SERVICE_ROLE_KEY` function secrets.
-7. Link the Google Play Developer API service account to the Play Console app and
-   grant the required subscription/order permissions.
+The backend uses Application Default Credentials. Do not commit a Play service-account JSON key or service-role credential. Grant the Cloud Functions runtime service account the required Google Play Console API access.
 
-## Purchase flow contract
+## Firebase and Google Play setup still required
 
-1. Connect BillingClient and query `barrier_premium_yearly`.
-2. Display the eligible offer returned by Play. Select an offer whose first phase
-   is zero-priced and has billing period `P14D`; never hardcode its offer token.
-3. Launch Google Play Billing.
-4. Do not grant access for `PENDING` purchases.
-5. Send the purchase token and product ID to the authenticated
-   `verify-subscription` Edge Function.
-6. Grant access only after the backend confirms the entitlement was saved.
-7. Acknowledge the purchase only after successful verification and persistence.
-8. Re-query purchases on app resume and restore. Refresh server entitlement as well.
+1. Select Firebase project `barrier-1ff0e` and enable Email/Password in Authentication.
+2. Create the Firestore database and deploy `firestore.rules`.
+3. Enable Firebase App Check for Android using Play Integrity. Configure a debug token for local debug builds only.
+4. Create `barrier_premium_yearly` in Play Console with a yearly base plan and a 14-day free trial.
+5. Add the exact offer tag `barrier-14-day-trial` to the trial offer. The backend uses this tag to distinguish trial from paid active access.
+6. Create Pub/Sub topic `play-rtdn` in the same Google Cloud project.
+7. Configure the Play Console Real-time developer notifications topic to that exact topic. Grant the Google Play notifications publisher permission to publish to it.
+8. Enable the Google Play Android Developer API and grant the Cloud Functions runtime service account the minimum subscription/order permissions in Play Console.
+9. Upgrade Firebase to Blaze before deploying Cloud Functions. Configure billing budgets and alerts.
+10. Deploy with `firebase deploy --only firestore:rules,functions`.
+11. Test with Play license testers on an internal testing track.
 
-## Production work still required
+## Important remaining Android work
 
-- Implement the Android Supabase Auth client and secure token persistence.
-- Connect the Billing adapter to the paywall and entitlement state holder.
-- Add RTDN Pub/Sub processing. Notifications must be deduplicated and followed by
-  a fresh Google Play Developer API lookup; do not trust RTDN payloads as the full
-  subscription state.
-- Implement entitlement refresh, offline cache policy, cancellation, grace period,
-  account hold, pause, expiry and revocation handling.
-- Do not lock the user inside an already-running strict session when entitlement
-  expires. Preserve a safe exit and deterministic session completion behavior.
-- Add instrumentation/unit tests and validate using Play license testers before
-  production rollout.
+The Android app still needs to call `verifyBarrierSubscription` after a purchase and after restore, wait for server confirmation, acknowledge only verified purchases, read the server entitlement, and enforce the entitlement gate. The current Billing adapter is not yet connected to that flow. Do not ship or claim end-to-end subscription enforcement until this is complete.
 
-The current Android billing adapter is deliberately not wired to grant premium
-access before backend verification is deployed and configured.
+## Operational cautions
+
+- RTDN reconciliation requires the purchase token to have been mapped to a Firebase UID by a successful verification call at least once.
+- Never accept client-supplied expiry dates or premium flags.
+- Do not store raw purchase tokens in Firestore.
+- Do not end or trap an already-running strict session when an entitlement expires; preserve the safe exit behavior.
