@@ -76,17 +76,23 @@ async function verifyWithGoogle(purchaseToken: string): Promise<VerifiedEntitlem
 
 async function persistEntitlement(uid: string, purchaseToken: string, entitlement: VerifiedEntitlement) {
   const hash = entitlement.purchaseTokenHash;
-  const batch = db.batch();
-  batch.set(db.doc(`users/${uid}/entitlement/current`), {
-    ...entitlement,
-    updatedAt: FieldValue.serverTimestamp(),
+  await db.runTransaction(async transaction => {
+    const ownerRef = db.doc(`purchaseTokenOwners/${hash}`);
+    const existingOwner = await transaction.get(ownerRef);
+    const existingUid = existingOwner.data()?.uid;
+    if (existingUid && existingUid !== uid) {
+      throw new HttpsError("permission-denied", "This Google Play purchase is already linked to another Barrier account.");
+    }
+    transaction.set(db.doc(`users/${uid}/entitlement/current`), {
+      ...entitlement,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    transaction.set(ownerRef, {
+      uid,
+      productId: PRODUCT_ID,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
   });
-  batch.set(db.doc(`purchaseTokenOwners/${hash}`), {
-    uid,
-    productId: PRODUCT_ID,
-    updatedAt: FieldValue.serverTimestamp(),
-  });
-  await batch.commit();
 }
 
 export const verifyBarrierSubscription = onCall(
@@ -132,11 +138,11 @@ export const reconcilePlaySubscription = onMessagePublished(
     const eventRef = db.doc(`rtdnEvents/${messageId}`);
     const alreadyProcessed = await db.runTransaction(async transaction => {
       const snapshot = await transaction.get(eventRef);
-      if (snapshot.exists) return true;
-      transaction.create(eventRef, {
+      if (snapshot.data()?.status === "PROCESSED") return true;
+      transaction.set(eventRef, {
         receivedAt: FieldValue.serverTimestamp(),
         status: "PROCESSING",
-      });
+      }, { merge: true });
       return false;
     });
     if (alreadyProcessed) return;
