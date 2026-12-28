@@ -1,9 +1,20 @@
 package com.rushgames.barrier
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.rushgames.barrier.data.model.SessionStatus
+import com.rushgames.barrier.data.repository.SessionRepository
+import com.rushgames.barrier.service.BlockingService
+import com.rushgames.barrier.util.PermissionManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,6 +28,32 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject lateinit var sessionRepository: SessionRepository
+
+    override fun onResume() {
+        super.onResume()
+        // Force Stop kills app-owned services. Relaunching Barrier is the first
+        // reliable user-driven recovery point Android guarantees after that state.
+        lifecycleScope.launch {
+            val activeSession = withContext(Dispatchers.IO) {
+                runCatching { sessionRepository.getActiveSessionOnce() }.getOrNull()
+            }
+            if (activeSession?.status == SessionStatus.ACTIVE &&
+                activeSession.endTime > System.currentTimeMillis() &&
+                PermissionManager.hasUsageStatsPermission(this@MainActivity)
+            ) {
+                runCatching {
+                    ContextCompat.startForegroundService(
+                        this@MainActivity,
+                        Intent(this@MainActivity, BlockingService::class.java)
+                            .setAction(BlockingService.ACTION_START)
+                    )
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
