@@ -96,7 +96,7 @@ async function persistEntitlement(uid: string, purchaseToken: string, entitlemen
 }
 
 export const verifyBarrierSubscription = onCall(
-  { enforceAppCheck: true, consumeAppCheckToken: true },
+  { enforceAppCheck: true },
   async request => {
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Sign in to verify this purchase.");
