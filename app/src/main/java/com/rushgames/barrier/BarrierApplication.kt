@@ -3,6 +3,10 @@ package com.rushgames.barrier
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.rushgames.barrier.data.datastore.BarrierPreferences
 import com.rushgames.barrier.data.model.StoredDataRecoveryReporter
 import kotlinx.coroutines.CoroutineScope
