@@ -7,6 +7,7 @@ import com.rushgames.barrier.data.model.User
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -23,7 +24,7 @@ class AuthRepository @Inject constructor(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 
     /** Firebase is the identity source; local guest profiles are never treated as accounts. */
-    val currentUser: Flow<User?> = callbackFlow {
+    private val firebaseUser: Flow<User?> = callbackFlow {
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             val user = firebaseAuth.currentUser
             trySend(
@@ -43,7 +44,11 @@ class AuthRepository @Inject constructor(
         awaitClose { auth.removeAuthStateListener(listener) }
     }
 
-    val isLoggedIn: Flow<Boolean> = currentUser.map { it != null }
+    val currentUser: Flow<User?> = combine(firebaseUser, prefs.user) { signedInUser, storedUser ->
+        signedInUser ?: storedUser?.takeIf { it.isGuest }
+    }
+
+    val isLoggedIn: Flow<Boolean> = currentUser.map { it != null && !it.isGuest }
 
     suspend fun signUpWithEmail(email: String, password: String, displayName: String): Result<User> =
         runCatching {
