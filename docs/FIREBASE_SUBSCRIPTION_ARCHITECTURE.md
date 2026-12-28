@@ -75,12 +75,12 @@ Firestore rules in this repository allow an authenticated user to read only thei
 - [x] Google Services Gradle plugin and Firebase Auth/Firestore SDK dependencies.
 - [x] Firestore least-privilege rules baseline.
 - [x] Architecture and trust-boundary documentation.
-- [ ] Firebase Authentication UI and account lifecycle.
+- [x] Firebase email/password registration and sign-in client flow; email verification is sent on registration. Google sign-in is not enabled.
 - [ ] Firestore entitlement repository and local entitlement cache.
-- [ ] Firebase Cloud Functions purchase verification endpoint.
-- [ ] RTDN Pub/Sub handler and idempotent reconciliation.
+- [x] Callable Firebase Cloud Function verifies purchase tokens with Google Play Developer API and writes server-owned entitlements (deployment and Play API access still required).
+- [x] Pub/Sub RTDN consumer with deduplication and Google Play re-query (deployment and Play Console topic configuration still required).
 - [ ] Connect BillingClient callbacks, restore flow, and paywall to verified entitlement.
-- [ ] CI, unit tests, internal-track purchase tests, and physical-device validation.
+- [ ] Deploy and validate backend; connect Android billing/paywall and entitlement gate; add CI, internal-track purchase tests, and physical-device validation.
 
 Do not advertise subscription enforcement as production-ready until all unchecked
 items have been implemented and tested.
