@@ -56,20 +56,20 @@ class AuthRepository @Inject constructor(
             val firebaseUser = requireNotNull(result.user) { "Firebase did not return a user." }
             firebaseUser.updateProfile(
                 UserProfileChangeRequest.Builder().setDisplayName(displayName.trim()).build()
-            ).await()
-            firebaseUser.sendEmailVerification().await()
-            firebaseUser.reload().await()
+            ).awaitResult()
+            firebaseUser.sendEmailVerification().awaitResult()
+            firebaseUser.reload().awaitResult()
             firebaseUser.toBarrierUser()
         }
 
     suspend fun loginWithEmail(email: String, password: String): Result<User> = runCatching {
-        val result = auth.signInWithEmailAndPassword(email.trim(), password).await()
+        val result = auth.signInWithEmailAndPassword(email.trim(), password).awaitResult()
         requireNotNull(result.user) { "Firebase did not return a user." }.toBarrierUser()
     }
 
     suspend fun resendVerificationEmail(): Result<Unit> = runCatching {
         val user = requireNotNull(auth.currentUser) { "Sign in before requesting verification." }
-        user.sendEmailVerification().await()
+        user.sendEmailVerification().awaitResult()
     }
 
     suspend fun continueAsGuest(): Result<User> = runCatching {
@@ -102,8 +102,7 @@ private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine {
     val listener = com.google.android.gms.tasks.OnCompleteListener<T> { task ->
         if (!continuation.isActive) return@OnCompleteListener
         if (task.isSuccessful) {
-            @Suppress("UNCHECKED_CAST")
-            continuation.resume(task.result as T)
+            continuation.resume(task.result)
         } else {
             continuation.resumeWithException(
                 task.exception ?: IllegalStateException("Firebase operation failed.")
@@ -111,5 +110,4 @@ private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine {
         }
     }
     addOnCompleteListener(listener)
-    continuation.invokeOnCancellation { removeOnCompleteListener(listener) }
 }
