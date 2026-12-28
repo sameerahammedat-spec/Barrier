@@ -23,9 +23,12 @@ class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
-        if (action != Intent.ACTION_BOOT_COMPLETED && action != "android.intent.action.LOCKED_BOOT_COMPLETED") return
+        if (action != Intent.ACTION_BOOT_COMPLETED &&
+            action != Intent.ACTION_USER_UNLOCKED &&
+            action != "android.intent.action.LOCKED_BOOT_COMPLETED"
+        ) return
 
-        Log.d("BarrierBoot", "Device reboot detected. Restoring active Barrier sessions...")
+        Log.i("BarrierBoot", "Boot/user-unlock recovery requested (action=$action); restoring active Barrier sessions...")
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
