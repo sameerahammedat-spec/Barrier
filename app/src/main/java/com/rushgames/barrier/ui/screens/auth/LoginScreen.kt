@@ -86,7 +86,7 @@ fun LoginScreen(
                 )
 
                 Text(
-                    text = "Online sign-in is not configured. Continue as Guest for offline use.",
+                    text = "Sign in to keep your focus settings connected to your account.",
                     fontSize = 14.sp,
                     color = Color(0xFF94A3B8),
                     textAlign = TextAlign.Center
@@ -163,34 +163,4 @@ fun LoginScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Google Sign-In Button
-                    OutlinedButton(
-                        onClick = { viewModel.signInWithGoogle() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, BarrierGreen)
-                    ) {
-                        Text("Sign in with Google", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
 
-            // Bottom Actions
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                TextButton(onClick = { viewModel.continueAsGuest() }) {
-                    Text("Continue as Guest (Offline Mode)", color = Color(0xFF94A3B8), fontSize = 14.sp)
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Don't have an account?", color = Color(0xFF64748B), fontSize = 14.sp)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    TextButton(onClick = onNavigateSignup) {
-                        Text("Sign Up", color = BarrierGreen, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    }
-                }
-            }
-        }
-    }
-}
