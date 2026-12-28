@@ -95,8 +95,16 @@ class BlockingService : Service() {
     }
 
     private fun startForegroundNotification() {
-        val notification = buildNotification("Focus session active — monitoring app activity")
-        startForeground(NOTIFICATION_ID, notification)
+        val accessibilityReady = PermissionManager.hasAccessibilityPermission(this)
+        val message = if (accessibilityReady) {
+            "Focus session active — enforcement services connected"
+        } else {
+            "Session is active, but Barrier Accessibility must be enabled to enforce restrictions"
+        }
+        if (!accessibilityReady) {
+            Log.e("BlockingService", "Accessibility permission/service is unavailable; app and website restriction presentation may not work")
+        }
+        startForeground(NOTIFICATION_ID, buildNotification(message))
     }
 
     private fun startMonitoringLoop() {
