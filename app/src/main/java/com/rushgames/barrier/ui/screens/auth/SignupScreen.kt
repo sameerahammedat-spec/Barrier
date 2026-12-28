@@ -85,7 +85,7 @@ fun SignupScreen(
                 )
 
                 Text(
-                    text = "Account creation is unavailable until Firebase Authentication is configured.",
+                    text = "Create your Barrier account with email and password.",
                     fontSize = 14.sp,
                     color = Color(0xFF94A3B8)
                 )
@@ -139,7 +139,7 @@ fun SignupScreen(
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it; viewModel.clearError() },
-                        label = { Text("Password (6+ chars)", color = Color(0xFF94A3B8)) },
+                        label = { Text("Password (8+ chars)", color = Color(0xFF94A3B8)) },
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = BarrierGreen) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
