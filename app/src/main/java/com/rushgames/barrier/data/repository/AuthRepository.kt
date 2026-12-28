@@ -1,53 +1,91 @@
 package com.rushgames.barrier.data.repository
 
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.rushgames.barrier.data.datastore.BarrierPreferences
 import com.rushgames.barrier.data.model.User
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
-
-class AuthBackendUnavailableException(operation: String) : IllegalStateException(
-    "$operation is unavailable because Firebase Authentication has not been configured for this app."
-)
 
 @Singleton
 class AuthRepository @Inject constructor(
     private val prefs: BarrierPreferences
 ) {
-    // Legacy locally stored tokens are never exposed as usable credentials.
-    // Legacy locally stored tokens are never exposed as usable credentials.
-    val currentUser: Flow<User?> = prefs.user.map { user -> user?.copy(authToken = "") }.map { user -> user?.copy(authToken = "") }
-    // This repository has no configured identity provider, so local flags must not imply authentication.
-    val isLoggedIn: Flow<Boolean> = flowOf(false)
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 
-    fun signInWithGoogle(): Result<User> =
-        Result.failure(AuthBackendUnavailableException("Google sign-in"))
-
-    fun signUpWithEmail(): Result<User> =
-        Result.failure(AuthBackendUnavailableException("Email registration"))
-
-    fun loginWithEmail(): Result<User> =
-        Result.failure(AuthBackendUnavailableException("Email sign-in"))
-
-    suspend fun continueAsGuest(): Result<User> {
-        return try {
-            val guestUser = User(
-                id = "guest_${UUID.randomUUID()}",
-                email = "guest@barrier.local",
-                displayName = "Focus Guest",
-                isGuest = true
+    /** Firebase is the identity source; local guest profiles are never treated as accounts. */
+    val currentUser: Flow<User?> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            val user = firebaseAuth.currentUser
+            trySend(
+                user?.let {
+                    User(
+                        id = it.uid,
+                        email = it.email.orEmpty(),
+                        displayName = it.displayName?.takeIf(String::isNotBlank)
+                            ?: it.email?.substringBefore("@").orEmpty().ifBlank { "Barrier User" },
+                        photoUrl = it.photoUrl?.toString().orEmpty(),
+                        isGuest = false
+                    )
+                }
             )
-            prefs.saveUser(guestUser)
-            Result.success(guestUser)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }
+
+    val isLoggedIn: Flow<Boolean> = currentUser.map { it != null }
+
+    suspend fun signUpWithEmail(email: String, password: String, displayName: String): Result<User> =
+        runCatching {
+            val result = auth.createUserWithEmailAndPassword(email.trim(), password).await()
+            val firebaseUser = requireNotNull(result.user) { "Firebase did not return a user." }
+            firebaseUser.updateProfile(
+                UserProfileChangeRequest.Builder().setDisplayName(displayName.trim()).build()
+            ).await()
+            firebaseUser.sendEmailVerification().await()
+            firebaseUser.reload().await()
+            firebaseUser.toBarrierUser()
+        }
+
+    suspend fun loginWithEmail(email: String, password: String): Result<User> = runCatching {
+        val result = auth.signInWithEmailAndPassword(email.trim(), password).await()
+        requireNotNull(result.user) { "Firebase did not return a user." }.toBarrierUser()
+    }
+
+    suspend fun resendVerificationEmail(): Result<Unit> = runCatching {
+        val user = requireNotNull(auth.currentUser) { "Sign in before requesting verification." }
+        user.sendEmailVerification().await()
+    }
+
+    suspend fun continueAsGuest(): Result<User> = runCatching {
+        val guest = User(
+            id = "guest_${UUID.randomUUID()}",
+            email = "",
+            displayName = "Offline Guest",
+            isGuest = true
+        )
+        prefs.saveUser(guest)
+        guest
     }
 
     suspend fun signOut() {
+        auth.signOut()
         prefs.clearUser()
     }
+
+    private fun com.google.firebase.auth.FirebaseUser.toBarrierUser() = User(
+        id = uid,
+        email = email.orEmpty(),
+        displayName = displayName?.takeIf(String::isNotBlank)
+            ?: email?.substringBefore("@").orEmpty().ifBlank { "Barrier User" },
+        photoUrl = photoUrl?.toString().orEmpty(),
+        isGuest = false
+    )
 }
