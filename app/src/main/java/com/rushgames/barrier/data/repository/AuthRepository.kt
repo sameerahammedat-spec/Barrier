@@ -8,7 +8,10 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.tasks.await
+import com.google.android.gms.tasks.Task
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -44,7 +47,7 @@ class AuthRepository @Inject constructor(
 
     suspend fun signUpWithEmail(email: String, password: String, displayName: String): Result<User> =
         runCatching {
-            val result = auth.createUserWithEmailAndPassword(email.trim(), password).await()
+            val result = auth.createUserWithEmailAndPassword(email.trim(), password).awaitResult()
             val firebaseUser = requireNotNull(result.user) { "Firebase did not return a user." }
             firebaseUser.updateProfile(
                 UserProfileChangeRequest.Builder().setDisplayName(displayName.trim()).build()
@@ -88,4 +91,20 @@ class AuthRepository @Inject constructor(
         photoUrl = photoUrl?.toString().orEmpty(),
         isGuest = false
     )
+}
+
+private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine { continuation ->
+    val listener = com.google.android.gms.tasks.OnCompleteListener<T> { task ->
+        if (!continuation.isActive) return@OnCompleteListener
+        if (task.isSuccessful) {
+            @Suppress("UNCHECKED_CAST")
+            continuation.resume(task.result as T)
+        } else {
+            continuation.resumeWithException(
+                task.exception ?: IllegalStateException("Firebase operation failed.")
+            )
+        }
+    }
+    addOnCompleteListener(listener)
+    continuation.invokeOnCancellation { removeOnCompleteListener(listener) }
 }
