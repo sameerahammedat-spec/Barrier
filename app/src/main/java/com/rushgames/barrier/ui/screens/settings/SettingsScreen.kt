@@ -85,16 +85,16 @@ fun SettingsScreen(
                 SettingsNavigationRow(
                     icon = Icons.Outlined.AccountCircle,
                     iconTint = BarrierGreen,
-                    title = if (user.isGuest) "Guest Account (Offline)" else "Unverified local profile",
-                    description = if (user.isGuest) "Online sign-in is not configured" else "This legacy profile is not authenticated or synced.",
+                    title = if (user.isGuest) "Guest Account (Offline)" else "Firebase Account",
+                    description = if (user.isGuest) "Offline-only profile. Sign in to link an account." else "Signed in as ${user.email}",
                     onClick = onNavigateAuth
                 )
                 SettingsDivider()
                 SettingsNavigationRow(
                     icon = Icons.Outlined.CloudSync,
                     iconTint = BarrierPurple,
-                    title = "Cloud Backup Unavailable",
-                    description = uiState.syncMessage ?: "Firebase authentication and backup are not configured.",
+                    title = "Cloud Backup Not Connected",
+                    description = uiState.syncMessage ?: "Firebase sign-in is available; cloud backup is still being implemented.",
                     onClick = { viewModel.syncCloudData() }
                 )
                 SettingsDivider()
@@ -102,7 +102,7 @@ fun SettingsScreen(
                     icon = Icons.Outlined.Logout,
                     iconTint = BarrierRed,
                     title = "Sign Out",
-                    description = "Clear this locally stored profile",
+                    description = "Sign out of this Barrier account",
                     onClick = { viewModel.signOut() }
                 )
             } else {
@@ -110,7 +110,7 @@ fun SettingsScreen(
                     icon = Icons.Outlined.Login,
                     iconTint = BarrierGreen,
                     title = "Sign In / Sign Up",
-                    description = "Online sign-in is unavailable until Firebase is configured.",
+                    description = "Create a Firebase account or sign in with email.",
                     onClick = onNavigateAuth
                 )
             }
