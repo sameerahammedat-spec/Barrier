@@ -1,0 +1,31 @@
+name: Firebase Functions Validation
+
+on:
+  push:
+    branches: [integration/android-baseline]
+    paths:
+      - "functions/**"
+      - "firebase.json"
+      - ".github/workflows/firebase-functions.yml"
+  pull_request:
+    branches: [integration/android-baseline]
+    paths:
+      - "functions/**"
+      - "firebase.json"
+      - ".github/workflows/firebase-functions.yml"
+
+jobs:
+  build-functions:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: functions/package.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
