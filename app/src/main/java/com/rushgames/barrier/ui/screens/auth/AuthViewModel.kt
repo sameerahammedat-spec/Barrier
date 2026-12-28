@@ -6,7 +6,10 @@ import com.rushgames.barrier.data.model.User
 import com.rushgames.barrier.data.repository.AuthRepository
 import com.rushgames.barrier.data.repository.CloudSyncRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -23,7 +26,6 @@ class AuthViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val cloudSyncRepository: CloudSyncRepository
 ) : ViewModel() {
-
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
@@ -40,7 +42,7 @@ class AuthViewModel @Inject constructor(
             !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() ->
                 showAuthError("Enter a valid email address.")
             pass.isBlank() -> showAuthError("Enter your password.")
-            else -> publishAuthResult(authRepository.loginWithEmail())
+            else -> performAuth { authRepository.loginWithEmail(email, pass) }
         }
     }
 
@@ -49,59 +51,67 @@ class AuthViewModel @Inject constructor(
             name.isBlank() -> showAuthError("Enter your name.")
             !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() ->
                 showAuthError("Enter a valid email address.")
-            pass.length < 6 -> showAuthError("Password must be at least 6 characters.")
-            else -> publishAuthResult(authRepository.signUpWithEmail())
+            pass.length < 8 -> showAuthError("Password must be at least 8 characters.")
+            else -> performAuth { authRepository.signUpWithEmail(email, pass, name) }
+        }
+    }
+
+    private fun performAuth(operation: suspend () -> Result<User>) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, isSuccess = false, errorMessage = null) }
+            operation().fold(
+                onSuccess = { user ->
+                    _uiState.update {
+                        it.copy(user = user, isSuccess = true, isLoading = false, errorMessage = null)
+                    }
+                },
+                onFailure = { error ->
+                    showAuthError(error.localizedMessage ?: "Authentication failed.")
+                }
+            )
         }
     }
 
     fun signInWithGoogle() {
-        publishAuthResult(authRepository.signInWithGoogle())
-    }
-
-    private fun publishAuthResult(result: Result<User>) {
-        result.fold(
-            onSuccess = { user ->
-                _uiState.update { it.copy(user = user, isSuccess = true, isLoading = false, errorMessage = null) }
-            },
-            onFailure = { error -> showAuthError(error.message ?: "Authentication failed.") }
-        )
-    }
-
-    private fun showAuthError(message: String) {
-        _uiState.update { it.copy(isLoading = false, isSuccess = false, errorMessage = message) }
+        showAuthError("Google sign-in is not enabled yet. Use email and password.")
     }
 
     fun continueAsGuest() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = authRepository.continueAsGuest()
-            result.fold(
-                onSuccess = { u ->
-                    _uiState.update { it.copy(isLoading = false, user = u, isSuccess = true) }
+            authRepository.continueAsGuest().fold(
+                onSuccess = { user ->
+                    _uiState.update { it.copy(isLoading = false, user = user, isSuccess = true) }
                 },
-                onFailure = { err ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = err.message) }
+                onFailure = { error ->
+                    showAuthError(error.localizedMessage ?: "Could not start offline guest mode.")
                 }
             )
         }
     }
 
     fun syncCloudData() {
-        val u = _uiState.value.user ?: return
+        val user = _uiState.value.user ?: return
         viewModelScope.launch {
-            val syncRes = cloudSyncRepository.syncUserDataToCloud(u.id)
-            _uiState.update { it.copy(syncMessage = syncRes.message) }
+            val result = cloudSyncRepository.syncUserDataToCloud(user.id)
+            _uiState.update { it.copy(syncMessage = result.message) }
         }
     }
 
     fun signOut() {
         viewModelScope.launch {
             authRepository.signOut()
-            _uiState.update { AuthUiState() }
+            _uiState.value = AuthUiState()
         }
     }
 
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
+    }
+
+    private fun showAuthError(message: String) {
+        _uiState.update {
+            it.copy(isLoading = false, isSuccess = false, errorMessage = message)
+        }
     }
 }
