@@ -65,3 +65,31 @@ export function hasEntitlementAccess(
     Number.isFinite(expiresAtEpochMillis) &&
     expiresAtEpochMillis > nowEpochMillis;
 }
+
+export type CurrentEntitlementVersion = {
+  purchaseTokenHash?: string;
+  purchaseStartTimeEpochMillis?: number;
+  expiresAtEpochMillis?: number | null;
+};
+
+/**
+ * Prevents a delayed RTDN for an older replacement token from overwriting
+ * the user's newer subscription. Updates for the same token are always
+ * accepted because renewals/cancellations change that token's current state.
+ */
+export function shouldReplaceCurrentEntitlement(
+  current: CurrentEntitlementVersion | undefined,
+  incoming: CurrentEntitlementVersion,
+): boolean {
+  if (!current) return true;
+  if (current.purchaseTokenHash === incoming.purchaseTokenHash) return true;
+
+  const currentStart = current.purchaseStartTimeEpochMillis;
+  const incomingStart = incoming.purchaseStartTimeEpochMillis;
+  if (typeof currentStart !== "number" || typeof incomingStart !== "number") return true;
+  if (incomingStart !== currentStart) return incomingStart > currentStart;
+
+  const currentExpiry = current.expiresAtEpochMillis ?? 0;
+  const incomingExpiry = incoming.expiresAtEpochMillis ?? 0;
+  return incomingExpiry > currentExpiry;
+}
