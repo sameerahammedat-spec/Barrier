@@ -33,7 +33,7 @@ async function getPublisher() {
   return google.androidpublisher({ version: "v3", auth });
 }
 
-function mapSubscriptionState(state: string | undefined): string {
+function mapSubscriptionState(state: string | null | undefined): string {
   switch (state) {
     case "SUBSCRIPTION_STATE_ACTIVE": return "ACTIVE";
     case "SUBSCRIPTION_STATE_IN_GRACE_PERIOD": return "GRACE_PERIOD";
