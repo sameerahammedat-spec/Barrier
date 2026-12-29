@@ -161,9 +161,15 @@ export const reconcilePlaySubscription = onMessagePublished(
       const hash = tokenHash(purchaseToken);
       const owner = await db.doc(`purchaseTokenOwners/${hash}`).get();
       if (!owner.exists || typeof owner.data()?.uid !== "string") {
-        logger.warn("RTDN token has no verified owner mapping", { messageId });
-        await eventRef.update({ status: "UNMAPPED", completedAt: FieldValue.serverTimestamp() });
-        return;
+        // RTDN can arrive before the app's first successful purchase verification
+        // has registered the token-to-account mapping. Do not acknowledge it:
+        // Pub/Sub retry gives the initial verification time to create that mapping.
+        logger.warn("RTDN token has no verified owner mapping; requesting retry", { messageId });
+        await eventRef.update({
+          status: "WAITING_FOR_OWNER",
+          completedAt: FieldValue.serverTimestamp(),
+        });
+        throw new Error("RTDN purchase token is not mapped to a Barrier account yet.");
       }
 
       const entitlement = await verifyWithGoogle(purchaseToken);
