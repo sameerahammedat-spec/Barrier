@@ -5,7 +5,7 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { onMessagePublished } from "firebase-functions/v2/pubsub";
 import * as logger from "firebase-functions/logger";
-import { hasEntitlementAccess, parseExpiryTime, resolveEntitlementStatus } from "./subscription-domain";
+import { hasEntitlementAccess, parseExpiryTime, resolveEntitlementStatus, type EntitlementStatus } from "./subscription-domain";
 
 initializeApp();
 
@@ -15,7 +15,7 @@ const PRODUCT_ID = "barrier_premium_yearly";
 const RTDN_TOPIC = "play-rtdn";
 
 type VerifiedEntitlement = {
-  status: string;
+  status: EntitlementStatus;
   productId: string;
   expiresAtEpochMillis: number | null;
   verifiedAtEpochMillis: number;
@@ -80,7 +80,7 @@ async function persistEntitlement(uid: string, entitlement: VerifiedEntitlement)
     }
     transaction.set(db.doc(`users/${uid}/entitlement/current`), {
       ...entitlement,
-      accessGranted: hasEntitlementAccess(entitlement.status as Parameters<typeof hasEntitlementAccess>[0], entitlement.expiresAtEpochMillis),
+      accessGranted: hasEntitlementAccess(entitlement.status, entitlement.expiresAtEpochMillis),
       updatedAt: FieldValue.serverTimestamp(),
     });
     transaction.set(ownerRef, {
@@ -130,7 +130,9 @@ export const verifyBarrierSubscription = onCall(
 export const reconcilePlaySubscription = onMessagePublished(
   { topic: RTDN_TOPIC, retry: true },
   async event => {
-    const messageId = event.data.message.messageId ?? event.id;
+    const rawMessageId = event.data.message.messageId ?? event.id;
+    // Hash the external identifier so it is always a safe, fixed-length Firestore document ID.
+    const messageId = createHash("sha256").update(rawMessageId).digest("hex");
     const eventRef = db.doc(`rtdnEvents/${messageId}`);
     const alreadyProcessed = await db.runTransaction(async transaction => {
       const snapshot = await transaction.get(eventRef);
@@ -147,8 +149,20 @@ export const reconcilePlaySubscription = onMessagePublished(
       const encoded = event.data.message.data;
       if (!encoded) throw new Error("RTDN message did not include data.");
       const payload = JSON.parse(Buffer.from(encoded, "base64").toString("utf8"));
+      if (payload.packageName !== PACKAGE_NAME) {
+        logger.warn("Ignoring RTDN for a different or missing package name", { messageId });
+        await eventRef.update({ status: "IGNORED_WRONG_PACKAGE", completedAt: FieldValue.serverTimestamp() });
+        return;
+      }
+      // Subscription notifications and voided-purchase notifications both carry a token.
+      // Always re-query Google Play rather than trusting the RTDN payload as entitlement state.
       const notification = payload.subscriptionNotification;
-      const purchaseToken = notification?.purchaseToken;
+      const voidedNotification = payload.voidedPurchaseNotification;
+      if (notification?.subscriptionId && notification.subscriptionId !== PRODUCT_ID) {
+        await eventRef.update({ status: "IGNORED_WRONG_PRODUCT", completedAt: FieldValue.serverTimestamp() });
+        return;
+      }
+      const purchaseToken = notification?.purchaseToken ?? voidedNotification?.purchaseToken;
       if (typeof purchaseToken !== "string" || !purchaseToken) {
         await eventRef.update({ status: "IGNORED", completedAt: FieldValue.serverTimestamp() });
         return;
