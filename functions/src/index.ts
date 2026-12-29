@@ -111,7 +111,7 @@ async function persistEntitlement(uid: string, entitlement: VerifiedEntitlement)
       productId: PRODUCT_ID,
       updatedAt: FieldValue.serverTimestamp(),
     });
-    if (linkedOwnerRef) {
+    if (linkedOwnerRef && entitlement.linkedPurchaseTokenHash !== hash) {
       transaction.set(linkedOwnerRef, {
         uid,
         productId: PRODUCT_ID,
