@@ -78,7 +78,7 @@ Firestore rules in this repository allow an authenticated user to read only thei
 - [x] Firebase email/password registration and sign-in client flow; email verification is sent on registration. Google sign-in is not enabled.
 - [ ] Firestore entitlement repository and local entitlement cache.
 - [x] Callable Firebase Cloud Function verifies purchase tokens with Google Play Developer API and writes server-owned entitlements (deployment and Play API access still required).
-- [x] Pub/Sub RTDN consumer with hashed message IDs, package/product checks, retry for temporarily unmapped tokens, and Google Play re-query (deployment and Play Console topic configuration still required).\n- [x] Subscription state/expiry domain helpers and Node built-in unit tests.\n- [x] CI validation on Node.js 22 with lockfile-based install, tests, and npm audit.
+- [x] Pub/Sub RTDN consumer with hashed message IDs, package/product checks, retry for temporarily unmapped tokens, linked-token ownership, stale-token protection, and Google Play re-query (deployment and Play Console topic configuration still required).\n- [x] Subscription state/expiry domain helpers and Node built-in unit tests.\n- [x] CI validation on Node.js 22 with lockfile-based install, tests, and npm audit.
 - [ ] Connect BillingClient callbacks, restore flow, and paywall to verified entitlement.
 - [ ] Deploy and validate backend; connect Android billing/paywall and entitlement gate; add CI, internal-track purchase tests, and physical-device validation.
 
