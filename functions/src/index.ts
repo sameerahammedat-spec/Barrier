@@ -5,7 +5,7 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { onMessagePublished } from "firebase-functions/v2/pubsub";
 import * as logger from "firebase-functions/logger";
-import { hasEntitlementAccess, parseExpiryTime, resolveEntitlementStatus, type EntitlementStatus } from "./subscription-domain";
+import { hasEntitlementAccess, parseExpiryTime, resolveEntitlementStatus, shouldReplaceCurrentEntitlement, type EntitlementStatus } from "./subscription-domain";
 
 initializeApp();
 
@@ -18,6 +18,7 @@ type VerifiedEntitlement = {
   status: EntitlementStatus;
   productId: string;
   expiresAtEpochMillis: number | null;
+  purchaseStartTimeEpochMillis: number;
   verifiedAtEpochMillis: number;
   autoRenewEnabled: boolean;
   purchaseTokenHash: string;
@@ -48,6 +49,10 @@ async function verifyWithGoogle(purchaseToken: string): Promise<VerifiedEntitlem
   }
 
   const expiry = parseExpiryTime(lineItem.expiryTime);
+  const purchaseStart = parseExpiryTime(subscription.startTime);
+  if (purchaseStart === null) {
+    throw new Error("Google Play returned a subscription without a valid start time.");
+  }
   if (expiry === null) {
     throw new Error("Google Play returned a subscription line item without a valid expiry time.");
   }
@@ -63,6 +68,7 @@ async function verifyWithGoogle(purchaseToken: string): Promise<VerifiedEntitlem
     status,
     productId: PRODUCT_ID,
     expiresAtEpochMillis: expiry,
+    purchaseStartTimeEpochMillis: purchaseStart,
     verifiedAtEpochMillis: Date.now(),
     autoRenewEnabled: lineItem.autoRenewingPlan?.autoRenewEnabled ?? false,
     purchaseTokenHash: tokenHash(purchaseToken),
@@ -78,11 +84,18 @@ async function persistEntitlement(uid: string, entitlement: VerifiedEntitlement)
     if (existingUid && existingUid !== uid) {
       throw new HttpsError("permission-denied", "This Google Play purchase is already linked to another Barrier account.");
     }
-    transaction.set(db.doc(`users/${uid}/entitlement/current`), {
-      ...entitlement,
-      accessGranted: hasEntitlementAccess(entitlement.status, entitlement.expiresAtEpochMillis),
-      updatedAt: FieldValue.serverTimestamp(),
-    });
+    const entitlementRef = db.doc(`users/${uid}/entitlement/current`);
+    const currentSnapshot = await transaction.get(entitlementRef);
+    const current = currentSnapshot.exists ? currentSnapshot.data() : undefined;
+    if (shouldReplaceCurrentEntitlement(current, entitlement)) {
+      transaction.set(entitlementRef, {
+        ...entitlement,
+        accessGranted: hasEntitlementAccess(entitlement.status, entitlement.expiresAtEpochMillis),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    // Keep ownership for every verified token, including an older linked token,
+    // so its later RTDN can be safely identified and ignored as stale.
     transaction.set(ownerRef, {
       uid,
       productId: PRODUCT_ID,
@@ -113,6 +126,7 @@ export const verifyBarrierSubscription = onCall(
         status: entitlement.status,
         productId: entitlement.productId,
         expiresAtEpochMillis: entitlement.expiresAtEpochMillis,
+        accessGranted: hasEntitlementAccess(entitlement.status, entitlement.expiresAtEpochMillis),
         verifiedAtEpochMillis: entitlement.verifiedAtEpochMillis,
         autoRenewEnabled: entitlement.autoRenewEnabled,
       };
