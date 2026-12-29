@@ -8,7 +8,8 @@
   "scripts": {
     "build": "tsc",
     "lint": "eslint --ext .ts src",
-    "deploy": "npm run build && firebase deploy --only functions"
+    "deploy": "npm run build && firebase deploy --only functions",
+    "test": "npm run build && node --test test/*.test.cjs"
   },
   "dependencies": {
     "firebase-admin": "^14.7.0",
