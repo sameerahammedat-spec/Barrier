@@ -16,9 +16,13 @@ on:
       - "firebase.json"
       - ".github/workflows/firebase-functions.yml"
 
+permissions:
+  contents: read
+
 jobs:
   build-functions:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: functions
