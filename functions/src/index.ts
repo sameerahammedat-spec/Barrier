@@ -22,6 +22,7 @@ type VerifiedEntitlement = {
   verifiedAtEpochMillis: number;
   autoRenewEnabled: boolean;
   purchaseTokenHash: string;
+  linkedPurchaseTokenHash: string | null;
 };
 
 function tokenHash(token: string): string {
@@ -72,6 +73,7 @@ async function verifyWithGoogle(purchaseToken: string): Promise<VerifiedEntitlem
     verifiedAtEpochMillis: Date.now(),
     autoRenewEnabled: lineItem.autoRenewingPlan?.autoRenewEnabled ?? false,
     purchaseTokenHash: tokenHash(purchaseToken),
+    linkedPurchaseTokenHash: subscription.linkedPurchaseToken ? tokenHash(subscription.linkedPurchaseToken) : null,
   };
 }
 
@@ -83,6 +85,14 @@ async function persistEntitlement(uid: string, entitlement: VerifiedEntitlement)
     const existingUid = existingOwner.data()?.uid;
     if (existingUid && existingUid !== uid) {
       throw new HttpsError("permission-denied", "This Google Play purchase is already linked to another Barrier account.");
+    }
+    const linkedOwnerRef = entitlement.linkedPurchaseTokenHash
+      ? db.doc(`purchaseTokenOwners/${entitlement.linkedPurchaseTokenHash}`)
+      : null;
+    const linkedOwner = linkedOwnerRef ? await transaction.get(linkedOwnerRef) : null;
+    const linkedUid = linkedOwner?.data()?.uid;
+    if (linkedUid && linkedUid !== uid) {
+      throw new HttpsError("permission-denied", "The linked Google Play purchase belongs to another Barrier account.");
     }
     const entitlementRef = db.doc(`users/${uid}/entitlement/current`);
     const currentSnapshot = await transaction.get(entitlementRef);
@@ -101,6 +111,14 @@ async function persistEntitlement(uid: string, entitlement: VerifiedEntitlement)
       productId: PRODUCT_ID,
       updatedAt: FieldValue.serverTimestamp(),
     });
+    if (linkedOwnerRef) {
+      transaction.set(linkedOwnerRef, {
+        uid,
+        productId: PRODUCT_ID,
+        linkedToPurchaseTokenHash: hash,
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
   });
 }
 
