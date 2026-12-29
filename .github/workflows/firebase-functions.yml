@@ -22,7 +22,7 @@ permissions:
 jobs:
   build-functions:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: functions
