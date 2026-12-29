@@ -5,6 +5,7 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { onMessagePublished } from "firebase-functions/v2/pubsub";
 import * as logger from "firebase-functions/logger";
+import { hasEntitlementAccess, parseExpiryTime, resolveEntitlementStatus } from "./subscription-domain";
 
 initializeApp();
 
@@ -33,19 +34,6 @@ async function getPublisher() {
   return google.androidpublisher({ version: "v3", auth });
 }
 
-function mapSubscriptionState(state: string | null | undefined): string {
-  switch (state) {
-    case "SUBSCRIPTION_STATE_ACTIVE": return "ACTIVE";
-    case "SUBSCRIPTION_STATE_IN_GRACE_PERIOD": return "GRACE_PERIOD";
-    case "SUBSCRIPTION_STATE_CANCELED": return "CANCELED_BUT_VALID";
-    case "SUBSCRIPTION_STATE_PENDING": return "PENDING";
-    case "SUBSCRIPTION_STATE_ON_HOLD": return "ON_HOLD";
-    case "SUBSCRIPTION_STATE_PAUSED": return "PAUSED";
-    case "SUBSCRIPTION_STATE_EXPIRED": return "EXPIRED";
-    case "SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED": return "REVOKED";
-    default: return "UNKNOWN";
-  }
-}
 
 async function verifyWithGoogle(purchaseToken: string): Promise<VerifiedEntitlement> {
   const publisher = await getPublisher();
@@ -59,13 +47,20 @@ async function verifyWithGoogle(purchaseToken: string): Promise<VerifiedEntitlem
     throw new HttpsError("permission-denied", "Purchase does not match the Barrier subscription.");
   }
 
-  const status = mapSubscriptionState(subscription.subscriptionState);
-  const offerTags = lineItem.offerDetails?.offerTags ?? [];
-  const isTrial = status === "ACTIVE" && offerTags.includes("barrier-14-day-trial");
-  const expiry = lineItem.expiryTime ? Date.parse(lineItem.expiryTime) : null;
+  const expiry = parseExpiryTime(lineItem.expiryTime);
+  if (expiry === null) {
+    throw new Error("Google Play returned a subscription line item without a valid expiry time.");
+  }
+  // subscriptionsv2.get exposes the current price phase. A free-trial phase
+  // is stronger evidence than a developer-defined offer tag.
+  const status = resolveEntitlementStatus(
+    subscription.subscriptionState,
+    Boolean(lineItem.offerPhase?.freeTrial),
+    expiry,
+  );
 
   return {
-    status: isTrial ? "TRIAL" : status,
+    status,
     productId: PRODUCT_ID,
     expiresAtEpochMillis: expiry,
     verifiedAtEpochMillis: Date.now(),
@@ -74,7 +69,7 @@ async function verifyWithGoogle(purchaseToken: string): Promise<VerifiedEntitlem
   };
 }
 
-async function persistEntitlement(uid: string, purchaseToken: string, entitlement: VerifiedEntitlement) {
+async function persistEntitlement(uid: string, entitlement: VerifiedEntitlement) {
   const hash = entitlement.purchaseTokenHash;
   await db.runTransaction(async transaction => {
     const ownerRef = db.doc(`purchaseTokenOwners/${hash}`);
@@ -85,6 +80,7 @@ async function persistEntitlement(uid: string, purchaseToken: string, entitlemen
     }
     transaction.set(db.doc(`users/${uid}/entitlement/current`), {
       ...entitlement,
+      accessGranted: hasEntitlementAccess(entitlement.status as Parameters<typeof hasEntitlementAccess>[0], entitlement.expiresAtEpochMillis),
       updatedAt: FieldValue.serverTimestamp(),
     });
     transaction.set(ownerRef, {
@@ -112,7 +108,7 @@ export const verifyBarrierSubscription = onCall(
 
     try {
       const entitlement = await verifyWithGoogle(purchaseToken);
-      await persistEntitlement(request.auth.uid, purchaseToken, entitlement);
+      await persistEntitlement(request.auth.uid, entitlement);
       return {
         status: entitlement.status,
         productId: entitlement.productId,
@@ -173,7 +169,7 @@ export const reconcilePlaySubscription = onMessagePublished(
       }
 
       const entitlement = await verifyWithGoogle(purchaseToken);
-      await persistEntitlement(owner.data()!.uid, purchaseToken, entitlement);
+      await persistEntitlement(owner.data()!.uid, entitlement);
       await eventRef.update({
         status: "PROCESSED",
         uid: owner.data()!.uid,
