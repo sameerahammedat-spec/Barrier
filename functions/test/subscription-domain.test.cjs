@@ -5,6 +5,7 @@ const {
   parseExpiryTime,
   resolveEntitlementStatus,
   hasEntitlementAccess,
+  shouldReplaceCurrentEntitlement,
 } = require("../lib/subscription-domain.js");
 
 const NOW = Date.parse("2026-12-29T12:00:00.000Z");
@@ -59,4 +60,53 @@ test("allows verified active and grace-period subscriptions", () => {
   assert.equal(hasEntitlementAccess("TRIAL", FUTURE, NOW), true);
   assert.equal(hasEntitlementAccess("ACTIVE", FUTURE, NOW), true);
   assert.equal(hasEntitlementAccess("GRACE_PERIOD", FUTURE, NOW), true);
+});
+
+test("does not let a delayed old purchase token overwrite a newer subscription", () => {
+  const current = {
+    purchaseTokenHash: "new-token",
+    purchaseStartTimeEpochMillis: 200,
+    expiresAtEpochMillis: 500,
+  };
+  assert.equal(shouldReplaceCurrentEntitlement(current, {
+    purchaseTokenHash: "old-token",
+    purchaseStartTimeEpochMillis: 100,
+    expiresAtEpochMillis: 900,
+  }), false);
+});
+
+test("accepts a newer replacement token and updates for the same token", () => {
+  const current = {
+    purchaseTokenHash: "old-token",
+    purchaseStartTimeEpochMillis: 100,
+    expiresAtEpochMillis: 500,
+  };
+  assert.equal(shouldReplaceCurrentEntitlement(current, {
+    purchaseTokenHash: "new-token",
+    purchaseStartTimeEpochMillis: 200,
+    expiresAtEpochMillis: 600,
+  }), true);
+  assert.equal(shouldReplaceCurrentEntitlement(current, {
+    purchaseTokenHash: "old-token",
+    purchaseStartTimeEpochMillis: 100,
+    expiresAtEpochMillis: 500,
+  }), true);
+});
+
+test("uses expiry to order different tokens with equal start times", () => {
+  const current = {
+    purchaseTokenHash: "first",
+    purchaseStartTimeEpochMillis: 100,
+    expiresAtEpochMillis: 500,
+  };
+  assert.equal(shouldReplaceCurrentEntitlement(current, {
+    purchaseTokenHash: "second",
+    purchaseStartTimeEpochMillis: 100,
+    expiresAtEpochMillis: 600,
+  }), true);
+  assert.equal(shouldReplaceCurrentEntitlement(current, {
+    purchaseTokenHash: "second",
+    purchaseStartTimeEpochMillis: 100,
+    expiresAtEpochMillis: 400,
+  }), false);
 });
