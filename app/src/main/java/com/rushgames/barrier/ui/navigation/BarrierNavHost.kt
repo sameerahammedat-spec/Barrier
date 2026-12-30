@@ -18,6 +18,7 @@ import com.rushgames.barrier.ui.screens.sessions.CreateSessionScreen
 import com.rushgames.barrier.ui.screens.sessions.SessionDetailScreen
 import com.rushgames.barrier.ui.screens.sessions.SessionsScreen
 import com.rushgames.barrier.ui.screens.settings.SettingsScreen
+import com.rushgames.barrier.ui.screens.settings.SubscriptionScreen
 import com.rushgames.barrier.ui.screens.sounds.SoundsScreen
 import com.rushgames.barrier.ui.screens.today.TodayScreen
 
@@ -113,8 +114,12 @@ fun BarrierNavHost(
             SettingsScreen(
                 onNavigatePermissions = { navController.navigate(Screen.PermissionsSetup.route) },
                 onNavigateProtection = { navController.navigate(Screen.ProtectionCenter.route) },
-                onNavigateAuth = { navController.navigate(Screen.Login.route) }
+                onNavigateAuth = { navController.navigate(Screen.Login.route) },
+                onNavigateSubscription = { navController.navigate(Screen.Subscription.route) }
             )
+        }
+        composable(Screen.Subscription.route) {
+            SubscriptionScreen(onBack = { navController.popBackStack() })
         }
         composable(Screen.PermissionsSetup.route) {
             PermissionsScreen(
