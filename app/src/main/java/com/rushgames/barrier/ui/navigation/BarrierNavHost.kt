@@ -79,7 +79,8 @@ fun BarrierNavHost(
         composable(Screen.CreateSession.route) {
             CreateSessionScreen(
                 onBack = { navController.popBackStack() },
-                onSessionCreated = { navController.popBackStack() }
+                onSessionCreated = { navController.popBackStack() },
+                onNavigateSubscription = { navController.navigate(Screen.Subscription.route) }
             )
         }
         composable(
