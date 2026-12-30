@@ -119,7 +119,10 @@ fun BarrierNavHost(
             )
         }
         composable(Screen.Subscription.route) {
-            SubscriptionScreen(onBack = { navController.popBackStack() })
+            SubscriptionScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateAuth = { navController.navigate(Screen.Login.route) }
+            )
         }
         composable(Screen.PermissionsSetup.route) {
             PermissionsScreen(
