@@ -28,6 +28,11 @@ class BarrierApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        FirebaseApp.initializeApp(this)
+        FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+            if (BuildConfig.DEBUG) DebugAppCheckProviderFactory.getInstance()
+            else PlayIntegrityAppCheckProviderFactory.getInstance()
+        )
         applicationScope.launch(start = CoroutineStart.UNDISPATCHED) {
             StoredDataRecoveryReporter.affectedValues.collect { affected ->
                 if (affected.isNotEmpty()) {
