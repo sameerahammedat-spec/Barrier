@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 @Composable
 fun SubscriptionScreen(
     onBack: () -> Unit,
+    onNavigateAuth: () -> Unit,
     viewModel: SubscriptionViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -55,17 +56,42 @@ fun SubscriptionScreen(
             }
         }
         if (state.isLoading) CircularProgressIndicator()
+        if (state.isSignedIn) {
+            Text(
+                "Signed in${state.accountEmail?.takeIf { it.isNotBlank() }?.let { " as $it" }.orEmpty()}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        } else {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Sign in required", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Connect a Firebase account before starting a trial or restoring a purchase. Guest profiles cannot own subscriptions, and purchases are linked to the signed-in account after server verification.")
+                    Button(onClick = onNavigateAuth, modifier = Modifier.fillMaxWidth()) {
+                        Text("Sign in / Create account")
+                    }
+                }
+            }
+        }
         state.message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Button(
             onClick = {
                 val activity = context as? Activity
                 if (activity != null) viewModel.startPurchase(activity)
             },
-            enabled = !state.isLoading && !state.isPurchasing && state.trialAvailable,
+            enabled = state.isSignedIn && !state.isLoading && !state.isPurchasing && state.trialAvailable,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(if (state.isPurchasing) "Verifying…" else "Start 14-day trial")
         }
+        TextButton(
+            onClick = viewModel::refreshPurchases,
+            enabled = state.isSignedIn && !state.isPurchasing,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Restore / Refresh purchases") }
         if (state.entitlement.grantsFullAccess()) {
             Text("Premium access is active: ${state.entitlement.status}.", color = MaterialTheme.colorScheme.primary)
         } else {
