@@ -42,6 +42,7 @@ class SubscriptionViewModel @Inject constructor(
     val uiState: StateFlow<SubscriptionUiState> = state.asStateFlow()
     private var productDetails: ProductDetails? = null
     private var eligibleOffer: ProductDetails.SubscriptionOfferDetails? = null
+    private var billingReady: Boolean = false
 
     private val billing = PlayBillingManager(context) { result, purchases ->
         handlePurchases(result, purchases)
@@ -54,7 +55,7 @@ class SubscriptionViewModel @Inject constructor(
                 state.update { it.copy(isSignedIn = signedIn, accountEmail = user?.takeUnless { it.isGuest }?.email) }
                 if (!signedIn) {
                     state.update { it.copy(isPurchasing = false) }
-                } else {
+                } else if (billingReady) {
                     // Re-query Play after Firebase identity becomes available. This also
                     // handles a purchase callback that arrived while the user was signed out.
                     refreshPurchases()
@@ -118,6 +119,7 @@ class SubscriptionViewModel @Inject constructor(
     }
 
     fun refreshPurchases() {
+        if (!billingReady) return
         billing.queryOwnedSubscriptions { result, purchases ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                 handlePurchases(result, purchases)
