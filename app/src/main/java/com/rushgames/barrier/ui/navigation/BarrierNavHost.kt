@@ -36,8 +36,11 @@ fun BarrierNavHost(
         composable(Screen.Login.route) {
             LoginScreen(
                 onLoginSuccess = {
-                    navController.navigate(Screen.Today.route) {
-                        popUpTo(Screen.Login.route) { inclusive = true }
+                    val returnedToSubscription = navController.popBackStack(Screen.Subscription.route, false)
+                    if (!returnedToSubscription) {
+                        navController.navigate(Screen.Today.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                        }
                     }
                 },
                 onNavigateSignup = {
@@ -48,8 +51,11 @@ fun BarrierNavHost(
         composable(Screen.Signup.route) {
             SignupScreen(
                 onSignupSuccess = {
-                    navController.navigate(Screen.Today.route) {
-                        popUpTo(Screen.Signup.route) { inclusive = true }
+                    val returnedToSubscription = navController.popBackStack(Screen.Subscription.route, false)
+                    if (!returnedToSubscription) {
+                        navController.navigate(Screen.Today.route) {
+                            popUpTo(Screen.Signup.route) { inclusive = true }
+                        }
                     }
                 },
                 onNavigateLogin = {
