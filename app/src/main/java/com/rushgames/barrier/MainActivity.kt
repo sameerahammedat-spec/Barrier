@@ -94,7 +94,7 @@ private fun BarrierApp() {
         if (
             premiumAccess.isResolved &&
             !premiumAccess.hasFullAccess &&
-            currentRoute in premiumRoutes
+            currentRoute != null && currentRoute in premiumRoutes
         ) {
             navController.navigate(Screen.Subscription.route) {
                 popUpTo(Screen.Today.route) { inclusive = false }
