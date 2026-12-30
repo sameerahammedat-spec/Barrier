@@ -27,6 +27,7 @@ fun SettingsScreen(
     onNavigatePermissions: () -> Unit,
     onNavigateProtection: () -> Unit,
     onNavigateAuth: () -> Unit = {},
+    onNavigateSubscription: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -114,6 +115,20 @@ fun SettingsScreen(
                     onClick = onNavigateAuth
                 )
             }
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        BarrierSectionHeader("Subscription")
+        Spacer(Modifier.height(8.dp))
+        SettingsCard {
+            SettingsNavigationRow(
+                icon = Icons.Outlined.VerifiedUser,
+                iconTint = BarrierGreen,
+                title = "Barrier Premium",
+                description = "Start or restore your 14-day Google Play trial and yearly access.",
+                onClick = onNavigateSubscription
+            )
         }
 
         Spacer(Modifier.height(24.dp))
