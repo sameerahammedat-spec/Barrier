@@ -52,7 +52,10 @@ class SubscriptionViewModel @Inject constructor(
         billing.connect { result ->
             if (result.responseCode != BillingClient.BillingResponseCode.OK) {
                 state.update { it.copy(isLoading = false, message = "Google Play Billing is unavailable: ${result.debugMessage}") }
-            } else loadProduct()
+            } else {
+                loadProduct()
+                refreshPurchases()
+            }
         }
     }
 
