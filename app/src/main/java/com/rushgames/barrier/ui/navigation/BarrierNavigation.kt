@@ -12,6 +12,7 @@ sealed class Screen(val route: String) {
     object Blocklists : Screen("blocklists")
     object Sounds : Screen("sounds")
     object Settings : Screen("settings")
+    object Subscription : Screen("subscription")
 
     // Nested
     object SessionDetail : Screen("sessions/{sessionId}") {
