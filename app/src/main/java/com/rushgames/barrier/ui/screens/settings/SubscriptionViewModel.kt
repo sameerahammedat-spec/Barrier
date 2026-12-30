@@ -10,6 +10,7 @@ import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.rushgames.barrier.billing.PlayBillingManager
 import com.rushgames.barrier.billing.SubscriptionEntitlement
+import com.rushgames.barrier.data.repository.AuthRepository
 import com.rushgames.barrier.data.repository.SubscriptionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -26,13 +27,16 @@ data class SubscriptionUiState(
     val price: String? = null,
     val trialAvailable: Boolean = false,
     val entitlement: SubscriptionEntitlement = SubscriptionEntitlement(),
+    val isSignedIn: Boolean = false,
+    val accountEmail: String? = null,
     val message: String? = null
 )
 
 @HiltViewModel
 class SubscriptionViewModel @Inject constructor(
     @ApplicationContext context: Context,
-    private val repository: SubscriptionRepository
+    private val repository: SubscriptionRepository,
+    private val authRepository: AuthRepository
 ) : ViewModel() {
     private val state = MutableStateFlow(SubscriptionUiState())
     val uiState: StateFlow<SubscriptionUiState> = state.asStateFlow()
@@ -44,6 +48,15 @@ class SubscriptionViewModel @Inject constructor(
     }
 
     init {
+        viewModelScope.launch {
+            authRepository.currentUser.collect { user ->
+                val signedIn = user != null && !user.isGuest
+                state.update { it.copy(isSignedIn = signedIn, accountEmail = user?.takeUnless { it.isGuest }?.email) }
+                if (!signedIn) {
+                    state.update { it.copy(isPurchasing = false) }
+                }
+            }
+        }
         viewModelScope.launch {
             repository.observeCurrentEntitlement().collect { entitlement ->
                 state.update { it.copy(entitlement = entitlement) }
@@ -83,6 +96,10 @@ class SubscriptionViewModel @Inject constructor(
     }
 
     fun startPurchase(activity: Activity) {
+        if (!state.value.isSignedIn) {
+            state.update { it.copy(message = "Sign in with a Firebase account before starting or restoring a subscription. Guest profiles cannot own purchases.") }
+            return
+        }
         val details = productDetails
         val offer = eligibleOffer
         if (details == null || offer == null) {
@@ -118,6 +135,15 @@ class SubscriptionViewModel @Inject constructor(
         if (purchase == null) {
             val pending = purchases.any { it.purchaseState == Purchase.PurchaseState.PENDING }
             state.update { it.copy(isPurchasing = false, message = if (pending) "Your purchase is pending Google Play confirmation. Premium access stays locked until verified." else it.message) }
+            return
+        }
+        if (!state.value.isSignedIn) {
+            state.update {
+                it.copy(
+                    isPurchasing = false,
+                    message = "A Google Play purchase was found on this device. Sign in with the Barrier account that owns it, then tap Restore / Refresh purchases."
+                )
+            }
             return
         }
         viewModelScope.launch {
