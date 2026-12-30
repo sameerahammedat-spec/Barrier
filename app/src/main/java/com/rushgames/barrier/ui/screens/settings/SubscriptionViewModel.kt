@@ -54,6 +54,10 @@ class SubscriptionViewModel @Inject constructor(
                 state.update { it.copy(isSignedIn = signedIn, accountEmail = user?.takeUnless { it.isGuest }?.email) }
                 if (!signedIn) {
                     state.update { it.copy(isPurchasing = false) }
+                } else {
+                    // Re-query Play after Firebase identity becomes available. This also
+                    // handles a purchase callback that arrived while the user was signed out.
+                    refreshPurchases()
                 }
             }
         }
