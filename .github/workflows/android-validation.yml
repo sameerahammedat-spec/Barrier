@@ -6,11 +6,13 @@ on:
       - feature/strict-device-owner-enforcement
       - fix/enforcement-diagnostics-and-session-setup
       - feature/play-subscription-trial-gating
+      - fix/enforcement-recovery-after-stop-and-boot
   pull_request:
     branches:
       - experiment/accessibility-event-parity
       - main
       - master
+      - integration/android-baseline
 
 permissions:
   contents: read
