@@ -1,7 +1,9 @@
 package com.rushgames.barrier.data.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import java.util.UUID
 
 enum class BlocklistCategory {
     CUSTOM, SOCIAL_MEDIA, NEWS, ENTERTAINMENT, GAMING, ADULT, SHOPPING, PRODUCTIVITY, OTHER
@@ -16,5 +18,7 @@ data class Blocklist(
     val appCount: Int = 0,
     val websiteCount: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "''")
+    val syncId: String = UUID.randomUUID().toString()
 )
