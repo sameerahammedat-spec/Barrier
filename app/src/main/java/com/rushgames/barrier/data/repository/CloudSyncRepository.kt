@@ -106,6 +106,8 @@ class CloudSyncRepository @Inject constructor(
 
     private suspend fun restoreRemoteBlocklist(document: DocumentSnapshot) {
         val data = requireNotNull(document.data) { "Cloud blocklist data is empty." }
+        val schemaVersion = (data["schemaVersion"] as? Number)?.toInt() ?: 1
+        require(schemaVersion == 1) { "This backup uses an unsupported schema version." }
         val syncId = document.id
         val name = data["name"] as? String
             ?: throw IllegalStateException("Cloud blocklist is missing its name.")
