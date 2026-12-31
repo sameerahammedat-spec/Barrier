@@ -160,9 +160,16 @@ class CreateSessionViewModel @Inject constructor(
         // Enforce premium at the final creation boundary, not only in navigation.
         // The entitlement is server-owned; unknown, expired, signed-out, or
         // unavailable states fail closed. Existing active sessions are untouched.
-        val hasPremiumAccess = withTimeoutOrNull(15_000L) {
-            subscriptionRepository.observeCurrentEntitlement().first().grantsFullAccess()
-        } ?: false
+        val hasPremiumAccess = try {
+            withTimeoutOrNull(15_000L) {
+                subscriptionRepository.observeCurrentEntitlement().first().grantsFullAccess()
+            } ?: false
+        } catch (cause: kotlinx.coroutines.CancellationException) {
+            throw cause
+        } catch (_: Exception) {
+            // Firebase/Auth/Firestore failures are treated as no entitlement.
+            false
+        }
         if (!hasPremiumAccess) {
             _uiState.update {
                 it.copy(
