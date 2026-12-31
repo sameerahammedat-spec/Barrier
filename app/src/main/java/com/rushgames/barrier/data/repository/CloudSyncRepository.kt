@@ -11,6 +11,7 @@ import com.rushgames.barrier.data.model.Blocklist
 import com.rushgames.barrier.data.model.BlocklistCategory
 import com.rushgames.barrier.data.model.BlockedApp
 import com.rushgames.barrier.data.model.BlockedWebsite
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -91,6 +92,8 @@ class CloudSyncRepository @Inject constructor(
                 syncedSessionsCount = 0,
                 message = "Cloud backup complete. $syncedCount blocklist(s) updated. Active sessions and enforcement settings stay on this device. Local deletions are not propagated yet, so cloud copies are retained as a safety backup."
             )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             SyncResult(
                 isSuccess = false,
