@@ -57,7 +57,16 @@ abstract class BarrierDatabase : RoomDatabase() {
                 )
                 // Give every existing local list a stable cloud identity without changing its local primary key.
                 database.execSQL(
-                    "UPDATE blocklists SET syncId = lower(hex(randomblob(16))) WHERE syncId = ''"
+                    """
+                    UPDATE blocklists
+                    SET syncId = CASE
+                        WHEN name = 'Social Media' AND category = 'SOCIAL_MEDIA' THEN 'default-social-media-v1'
+                        WHEN name = 'Entertainment' AND category = 'ENTERTAINMENT' THEN 'default-entertainment-v1'
+                        WHEN name = 'Gaming' AND category = 'GAMING' THEN 'default-gaming-v1'
+                        ELSE lower(hex(randomblob(16)))
+                    END
+                    WHERE syncId = ''
+                    """.trimIndent()
                 )
                 database.execSQL(
                     "CREATE UNIQUE INDEX IF NOT EXISTS index_blocklists_syncId ON blocklists(syncId)"
