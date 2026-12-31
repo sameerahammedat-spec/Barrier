@@ -90,14 +90,17 @@ fun SettingsScreen(
                     description = if (user.isGuest) "Offline-only profile. Sign in to enable cloud backup." else "Signed in as ${user.email}",
                     onClick = onNavigateAuth
                 )
-                SettingsDivider()
-                SettingsNavigationRow(
-                    icon = Icons.Outlined.CloudSync,
-                    iconTint = BarrierPurple,
-                    title = "Cloud Backup Not Connected",
-                    description = uiState.syncMessage ?: "Firebase sign-in is available; cloud backup is still being implemented.",
-                    onClick = { viewModel.syncCloudData() }
-                )
+                if (!user.isGuest) {
+                    SettingsDivider()
+                    SettingsNavigationRow(
+                        icon = Icons.Outlined.CloudSync,
+                        iconTint = BarrierPurple,
+                        title = if (uiState.isSyncing) "Backing Up…" else "Sync Blocklists",
+                        description = uiState.syncMessage
+                            ?: "Back up and restore blocklists with your Firebase account.",
+                        onClick = { if (!uiState.isSyncing) viewModel.syncCloudData() }
+                    )
+                }
                 SettingsDivider()
                 SettingsNavigationRow(
                     icon = Icons.Outlined.Logout,
