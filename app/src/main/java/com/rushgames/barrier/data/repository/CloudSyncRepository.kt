@@ -62,15 +62,16 @@ class CloudSyncRepository @Inject constructor(
                     syncedCount++
                 } else {
                     val remoteUpdatedAt = remote.getLong("updatedAt") ?: 0L
-                    when {
-                        local.updatedAt > remoteUpdatedAt -> {
+                    when (CloudSyncConflictPolicy.winner(local.updatedAt, remoteUpdatedAt)) {
+                        CloudSyncConflictPolicy.Winner.LOCAL -> {
                             collection.document(local.syncId).set(local.toCloudDocument()).awaitResult()
                             syncedCount++
                         }
-                        remoteUpdatedAt > local.updatedAt -> {
+                        CloudSyncConflictPolicy.Winner.REMOTE -> {
                             restoreRemoteBlocklist(remote)
                             syncedCount++
                         }
+                        CloudSyncConflictPolicy.Winner.UNCHANGED -> Unit
                     }
                 }
             }
