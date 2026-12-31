@@ -1,5 +1,6 @@
 package com.rushgames.barrier.data.repository
 
+import androidx.room.withTransaction
 import com.google.android.gms.tasks.Task
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
@@ -87,7 +88,7 @@ class CloudSyncRepository @Inject constructor(
                 isSuccess = true,
                 syncedBlocklistsCount = syncedCount,
                 syncedSessionsCount = 0,
-                message = "Backup sync complete. $syncedCount blocklist(s) checked. Active sessions and enforcement settings stay on this device."
+                message = "Cloud backup complete. $syncedCount blocklist(s) updated. Active sessions and enforcement settings stay on this device. Local deletions are not propagated yet, so cloud copies are retained as a safety backup."
             )
         } catch (error: Exception) {
             SyncResult(
@@ -125,7 +126,7 @@ class CloudSyncRepository @Inject constructor(
             Triple(domain, allowlisted, addedAt)
         }.orEmpty()
 
-        database.withTransactionCompat {
+        database.withTransaction {
             val existing = blocklistDao.getBlocklistBySyncId(syncId)
             val restored = Blocklist(
                 id = existing?.id ?: 0L,
@@ -198,6 +199,3 @@ private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine {
     }
 }
 
-/** Keep Firestore restore and its child-row replacement atomic in the local Room database. */
-private suspend fun <T> BarrierDatabase.withTransactionCompat(block: suspend () -> T): T =
-    androidx.room.withTransaction(this) { block() }
