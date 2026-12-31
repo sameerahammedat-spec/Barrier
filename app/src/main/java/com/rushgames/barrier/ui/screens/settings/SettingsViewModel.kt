@@ -18,7 +18,7 @@ data class SettingsUiState(
     val adultProtection: Boolean = false,
     val notificationsEnabled: Boolean = true,
     val currentUser: User? = null,
-    val syncMessage: String? = null,
+    val syncMessage: String? = null,\n    val isSyncing: Boolean = false,
     val storageRecoveryNotice: String? = null,
 )
 
@@ -74,8 +74,13 @@ class SettingsViewModel @Inject constructor(
     fun syncCloudData() {
         val user = _uiState.value.currentUser ?: return
         viewModelScope.launch {
-            val res = cloudSyncRepository.syncUserDataToCloud(user.id)
-            _uiState.update { it.copy(syncMessage = res.message) }
+            _uiState.update { it.copy(isSyncing = true, syncMessage = "Syncing your blocklists…") }
+            try {
+                val res = cloudSyncRepository.syncUserDataToCloud(user.id)
+                _uiState.update { it.copy(syncMessage = res.message) }
+            } finally {
+                _uiState.update { it.copy(isSyncing = false) }
+            }
         }
     }
 
