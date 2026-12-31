@@ -18,7 +18,8 @@ data class SettingsUiState(
     val adultProtection: Boolean = false,
     val notificationsEnabled: Boolean = true,
     val currentUser: User? = null,
-    val syncMessage: String? = null,\n    val isSyncing: Boolean = false,
+    val syncMessage: String? = null,
+    val isSyncing: Boolean = false,
     val storageRecoveryNotice: String? = null,
 )
 
