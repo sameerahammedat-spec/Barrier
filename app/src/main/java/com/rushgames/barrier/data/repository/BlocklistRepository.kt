@@ -89,7 +89,7 @@ class BlocklistRepository @Inject constructor(
         val bl = blocklistDao.getBlocklistById(blocklistId) ?: return
         val appCount = blocklistDao.getAppCount(blocklistId)
         val websiteCount = blocklistDao.getWebsiteCount(blocklistId)
-        blocklistDao.updateBlocklist(bl.copy(appCount = appCount, websiteCount = websiteCount))
+        blocklistDao.updateBlocklist(\n            bl.copy(\n                appCount = appCount,\n                websiteCount = websiteCount,\n                updatedAt = System.currentTimeMillis()\n            )\n        )
     }
 
     /** Seed default blocklists on first launch */
