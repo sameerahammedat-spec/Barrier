@@ -60,9 +60,9 @@ abstract class BarrierDatabase : RoomDatabase() {
                     """
                     UPDATE blocklists
                     SET syncId = CASE
-                        WHEN name = 'Social Media' AND category = 'SOCIAL_MEDIA' THEN 'default-social-media-v1'
-                        WHEN name = 'Entertainment' AND category = 'ENTERTAINMENT' THEN 'default-entertainment-v1'
-                        WHEN name = 'Gaming' AND category = 'GAMING' THEN 'default-gaming-v1'
+                        WHEN id = (SELECT MIN(id) FROM blocklists WHERE name = 'Social Media' AND category = 'SOCIAL_MEDIA') THEN 'default-social-media-v1'
+                        WHEN id = (SELECT MIN(id) FROM blocklists WHERE name = 'Entertainment' AND category = 'ENTERTAINMENT') THEN 'default-entertainment-v1'
+                        WHEN id = (SELECT MIN(id) FROM blocklists WHERE name = 'Gaming' AND category = 'GAMING') THEN 'default-gaming-v1'
                         ELSE lower(hex(randomblob(16)))
                     END
                     WHERE syncId = ''
