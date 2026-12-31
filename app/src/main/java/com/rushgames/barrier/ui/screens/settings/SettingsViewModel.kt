@@ -57,7 +57,18 @@ class SettingsViewModel @Inject constructor(
                     currentUser = account.first,
                     storageRecoveryNotice = account.second,
                 )
-            }.collect { _uiState.value = it }
+            }.collect { next ->
+                // Preserve transient sync progress/results while persisted settings emit.
+                _uiState.update { current ->
+                    current.copy(
+                        theme = next.theme,
+                        strictModeGlobal = next.strictModeGlobal,
+                        adultProtection = next.adultProtection,
+                        currentUser = next.currentUser,
+                        storageRecoveryNotice = next.storageRecoveryNotice
+                    )
+                }
+            }
         }
     }
 
