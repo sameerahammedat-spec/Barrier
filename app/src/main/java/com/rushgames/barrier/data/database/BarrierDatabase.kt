@@ -21,7 +21,7 @@ import com.rushgames.barrier.data.model.*
         FocusStats::class,
         AppUsageLimit::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(StringListConverter::class, BreakSettingsConverter::class)
@@ -46,6 +46,21 @@ abstract class BarrierDatabase : RoomDatabase() {
                 database.execSQL(
                     "UPDATE sessions SET appFilterMode = 'ALLOWLIST_ONLY' " +
                         "WHERE allowedAppPackages != 'json:[]' AND allowedAppPackages != ''"
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "ALTER TABLE blocklists ADD COLUMN syncId TEXT NOT NULL DEFAULT ''"
+                )
+                // Give every existing local list a stable cloud identity without changing its local primary key.
+                database.execSQL(
+                    "UPDATE blocklists SET syncId = lower(hex(randomblob(16))) WHERE syncId = ''"
+                )
+                database.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_blocklists_syncId ON blocklists(syncId)"
                 )
             }
         }
