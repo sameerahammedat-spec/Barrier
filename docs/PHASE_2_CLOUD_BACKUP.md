@@ -1,0 +1,36 @@
+# Cloud Backup Phase 1
+
+## Scope delivered
+
+- Stable cloud identity (syncId) for every local blocklist.
+- Room migration 3 → 4 adds the identity without changing local primary keys or deleting user data.
+- Existing seeded default lists receive the same stable IDs across devices.
+- Authenticated Firestore backup and restore for blocklist names, categories, enabled state, blocked apps, and blocked websites.
+- Timestamp-based conflict policy: newer local copy uploads; newer cloud copy restores; equal timestamps are left untouched.
+- Room transaction protects each restored blocklist and its child rows.
+- Firestore rules allow only the authenticated owner to read/write their own backup subtree.
+- Settings exposes a manual Sync Blocklists action for Firebase accounts. Offline guest profiles cannot sync.
+
+## Deliberately device-local
+
+Active sessions, strict-mode runtime state, device permissions, accessibility state, usage access, device identifiers, and subscription entitlements are not backed up or restored. A second device must establish its own enforcement permissions and sessions.
+
+## Current limitations before production rollout
+
+- Local deletion is not propagated to the cloud yet. Cloud copies are retained intentionally to avoid accidental permanent data loss.
+- Theme and other preferences are not synced in this phase.
+- Sync is manual; automatic background/offline retry is not enabled.
+- Merge uses per-blocklist updatedAt timestamps. It is not a field-level merge.
+- A very large blocklist may exceed Firestore's per-document size limit; payload chunking is a later hardening task.
+- Firestore rules in firestore.rules are source changes only. They must be validated and deployed to the Firebase project before cloud sync can work in production.
+
+## Validation
+
+Run Android unit tests, debug assembly, and lint after pulling this phase. Then test with two signed-in test devices/accounts:
+1. Device A creates a blocklist with app and website rules, then syncs.
+2. Device B signs into the same Firebase account and syncs; the blocklist and child rules should restore.
+3. Edit the same blocklist on each device at different times; the newer timestamp should win.
+4. Confirm active sessions and permissions are not copied to Device B.
+5. Confirm a different Firebase account cannot read the first account's backup path.
+
+Do not deploy the Firestore rules or perform the two-device test until local validation succeeds.
