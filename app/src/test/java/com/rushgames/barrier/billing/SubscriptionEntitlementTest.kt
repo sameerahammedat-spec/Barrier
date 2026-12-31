@@ -12,10 +12,11 @@ class SubscriptionEntitlementTest {
     private fun entitlement(
         status: SubscriptionAccessStatus,
         expiry: Long? = future,
-        verified: Long? = verifiedAt
+        verified: Long? = verifiedAt,
+        productId: String? = PlayBillingManager.PRODUCT_ID
     ) = SubscriptionEntitlement(
         status = status,
-        productId = "barrier_premium_yearly",
+        productId = productId,
         expiresAtEpochMillis = expiry,
         verifiedAtEpochMillis = verified
     )
@@ -30,6 +31,12 @@ class SubscriptionEntitlementTest {
         ).forEach { status ->
             assertTrue("$status should grant access", entitlement(status).grantsFullAccess(now))
         }
+    }
+
+    @Test
+    fun missingOrUnexpectedProductIdNeverGrantsAccess() {
+        assertFalse(entitlement(SubscriptionAccessStatus.ACTIVE, productId = null).grantsFullAccess(now))
+        assertFalse(entitlement(SubscriptionAccessStatus.ACTIVE, productId = "another_product").grantsFullAccess(now))
     }
 
     @Test
