@@ -87,7 +87,7 @@ fun SettingsScreen(
                     icon = Icons.Outlined.AccountCircle,
                     iconTint = BarrierGreen,
                     title = if (user.isGuest) "Guest Account (Offline)" else "Firebase Account",
-                    description = if (user.isGuest) "Offline-only profile. Sign in to link an account." else "Signed in as ${user.email}",
+                    description = if (user.isGuest) "Offline-only profile. Sign in to enable cloud backup." else "Signed in as ${user.email}",
                     onClick = onNavigateAuth
                 )
                 SettingsDivider()
