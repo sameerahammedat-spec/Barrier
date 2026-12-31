@@ -95,7 +95,7 @@ class BlocklistRepository @Inject constructor(
     /** Seed default blocklists on first launch */
     suspend fun seedDefaultBlocklists() {
         val id1 = blocklistDao.insertBlocklist(
-            Blocklist(name = "Social Media", category = BlocklistCategory.SOCIAL_MEDIA)
+            Blocklist(name = "Social Media", category = BlocklistCategory.SOCIAL_MEDIA, syncId = "default-social-media-v1")
         )
         blocklistDao.insertBlockedApp(BlockedApp("com.instagram.android", "Instagram", id1))
         blocklistDao.insertBlockedApp(BlockedApp("com.facebook.katana", "Facebook", id1))
@@ -104,14 +104,14 @@ class BlocklistRepository @Inject constructor(
         blocklistDao.insertBlockedApp(BlockedApp("com.zhiliaoapp.musically", "TikTok", id1))
 
         val id2 = blocklistDao.insertBlocklist(
-            Blocklist(name = "Entertainment", category = BlocklistCategory.ENTERTAINMENT)
+            Blocklist(name = "Entertainment", category = BlocklistCategory.ENTERTAINMENT, syncId = "default-entertainment-v1")
         )
         blocklistDao.insertBlockedApp(BlockedApp("com.netflix.mediaclient", "Netflix", id2))
         blocklistDao.insertBlockedApp(BlockedApp("com.google.android.youtube", "YouTube", id2))
         blocklistDao.insertBlockedApp(BlockedApp("com.amazon.avod.thirdpartyclient", "Prime Video", id2))
 
         val id3 = blocklistDao.insertBlocklist(
-            Blocklist(name = "Gaming", category = BlocklistCategory.GAMING)
+            Blocklist(name = "Gaming", category = BlocklistCategory.GAMING, syncId = "default-gaming-v1")
         )
 
         for (id in listOf(id1, id2, id3)) refreshCounts(id)
