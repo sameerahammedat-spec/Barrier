@@ -8,7 +8,13 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // Keep all other collections closed until an explicit least-privilege
+    // Backup documents contain only the signed-in owner's blocklist configuration.
+    // Active sessions, device state and subscription entitlements are not stored here.
+    match /users/{userId}/backups/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Keep every other collection closed until an explicit least-privilege
     // rule is designed for the corresponding feature.
     match /{document=**} {
       allow read, write: if false;
