@@ -84,6 +84,7 @@ class SettingsViewModel @Inject constructor(
     fun toggleAdultProtection() = viewModelScope.launch { prefs.setAdultProtection(!_uiState.value.adultProtection) }
 
     fun syncCloudData() {
+        if (_uiState.value.isSyncing) return
         val user = _uiState.value.currentUser ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true, syncMessage = "Syncing your blocklists…") }
