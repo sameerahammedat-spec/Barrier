@@ -25,7 +25,8 @@ object DatabaseModule {
             // Refuse unknown schema upgrades rather than silently deleting user data.
             .addMigrations(
                 BarrierDatabase.MIGRATION_2_3,
-                BarrierDatabase.MIGRATION_3_4
+                BarrierDatabase.MIGRATION_3_4,
+                BarrierDatabase.MIGRATION_4_5
             )
             .build()
 
