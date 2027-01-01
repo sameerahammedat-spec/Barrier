@@ -15,6 +15,8 @@ import com.rushgames.barrier.data.model.BlockedApp
 import com.rushgames.barrier.data.model.BlockedWebsite
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import javax.inject.Inject
@@ -33,7 +35,9 @@ class CloudSyncRepository @Inject constructor(
     private val database: BarrierDatabase,
     private val blocklistDao: BlocklistDao,
     private val sessionRepository: SessionRepository
-) {
+ ) {
+    private val syncMutex = Mutex()
+
     data class SyncResult(
         val isSuccess: Boolean,
         val syncedBlocklistsCount: Int,
@@ -41,7 +45,12 @@ class CloudSyncRepository @Inject constructor(
         val message: String
     )
 
-    suspend fun syncUserDataToCloud(userId: String): SyncResult {
+    /** Serialize manual and WorkManager syncs inside this app process. */
+    suspend fun syncUserDataToCloud(userId: String): SyncResult = syncMutex.withLock {
+        performSyncUserDataToCloud(userId)
+    }
+
+    private suspend fun performSyncUserDataToCloud(userId: String): SyncResult {
         if (userId.isBlank() || auth.currentUser?.uid != userId) {
             return SyncResult(false, 0, 0, "Sign in to the matching Firebase account before syncing.")
         }
