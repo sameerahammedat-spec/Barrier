@@ -101,7 +101,7 @@ class CloudSyncRepository @Inject constructor(
             // Local records win only when their explicit update timestamp is newer.
             for (local in localLists) {
                 requireCurrentAccount(userId)
-                if (local.syncId in tombstoneIds) continue
+                if (CloudSyncTombstonePolicy.isTombstoned(local.syncId, tombstoneIds)) continue
                 val remote = remoteById[local.syncId]
                 if (remote == null) {
                     collection.document(local.syncId).set(local.toCloudDocument()).awaitResult()
@@ -126,7 +126,7 @@ class CloudSyncRepository @Inject constructor(
             val localIds = localLists.mapTo(mutableSetOf()) { it.syncId }
             for (remote in remoteSnapshot.documents) {
                 requireCurrentAccount(userId)
-                if (remote.id !in localIds && remote.id !in tombstoneIds) {
+                if (remote.id !in localIds && !CloudSyncTombstonePolicy.isTombstoned(remote.id, tombstoneIds)) {
                     restoreRemoteBlocklist(remote, userId)
                     syncedCount++
                 }
