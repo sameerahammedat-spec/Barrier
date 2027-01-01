@@ -9,6 +9,7 @@ import com.rushgames.barrier.data.dao.BlocklistDao
 import com.rushgames.barrier.data.database.BarrierDatabase
 import com.rushgames.barrier.data.model.Blocklist
 import com.rushgames.barrier.data.model.BlocklistCategory
+import com.rushgames.barrier.data.model.SessionBlocklistPolicy
 import com.rushgames.barrier.data.model.BlockedApp
 import com.rushgames.barrier.data.model.BlockedWebsite
 import kotlinx.coroutines.CancellationException
@@ -29,7 +30,8 @@ class CloudSyncRepository @Inject constructor(
     private val auth: FirebaseAuth,
     private val firestore: FirebaseFirestore,
     private val database: BarrierDatabase,
-    private val blocklistDao: BlocklistDao
+    private val blocklistDao: BlocklistDao,
+    private val sessionRepository: SessionRepository
 ) {
     data class SyncResult(
         val isSuccess: Boolean,
@@ -50,15 +52,56 @@ class CloudSyncRepository @Inject constructor(
                 .document("blocklists")
                 .collection("items")
 
+            val tombstoneCollection = firestore.collection("users")
+                .document(userId)
+                .collection("backups")
+                .document("blocklists")
+                .collection("tombstones")
             val remoteSnapshot = collection.get().awaitResult()
             requireCurrentAccount(userId)
+            val remoteTombstoneSnapshot = tombstoneCollection.get().awaitResult()
+            requireCurrentAccount(userId)
             val remoteById = remoteSnapshot.documents.associateBy { it.id }
-            val localLists = blocklistDao.getAllBlocklistsOnce()
+            val localTombstones = blocklistDao.getAllTombstones()
             var syncedCount = 0
+
+            // Upload durable local deletions first, then remove their cloud payloads.
+            for (tombstone in localTombstones) {
+                requireCurrentAccount(userId)
+                tombstoneCollection.document(tombstone.syncId).set(
+                    mapOf("schemaVersion" to 1, "deletedAt" to tombstone.deletedAt)
+                ).awaitResult()
+                collection.document(tombstone.syncId).delete().awaitResult()
+                syncedCount++
+            }
+
+            // Apply remote deletions locally, except while a strict session protects that list.
+            for (remoteTombstone in remoteTombstoneSnapshot.documents) {
+                requireCurrentAccount(userId)
+                val deletedAt = remoteTombstone.getLong("deletedAt") ?: continue
+                val local = blocklistDao.getBlocklistBySyncId(remoteTombstone.id) ?: continue
+                database.withTransaction {
+                    requireCurrentAccount(userId)
+                    val activeSession = sessionRepository.getActiveSessionOnce()
+                    if (!SessionBlocklistPolicy.isProtectedByActiveStrictSession(local.id, activeSession)) {
+                        blocklistDao.deleteAppsForBlocklist(local.id)
+                        blocklistDao.deleteWebsitesForBlocklist(local.id)
+                        blocklistDao.deleteBlocklist(local)
+                    }
+                }
+                syncedCount++
+            }
+
+            val tombstoneIds = buildSet {
+                addAll(localTombstones.map { it.syncId })
+                addAll(remoteTombstoneSnapshot.documents.map { it.id })
+            }
+            val localLists = blocklistDao.getAllBlocklistsOnce()
 
             // Local records win only when their explicit update timestamp is newer.
             for (local in localLists) {
                 requireCurrentAccount(userId)
+                if (local.syncId in tombstoneIds) continue
                 val remote = remoteById[local.syncId]
                 if (remote == null) {
                     collection.document(local.syncId).set(local.toCloudDocument()).awaitResult()
@@ -83,7 +126,7 @@ class CloudSyncRepository @Inject constructor(
             val localIds = localLists.mapTo(mutableSetOf()) { it.syncId }
             for (remote in remoteSnapshot.documents) {
                 requireCurrentAccount(userId)
-                if (remote.id !in localIds) {
+                if (remote.id !in localIds && remote.id !in tombstoneIds) {
                     restoreRemoteBlocklist(remote, userId)
                     syncedCount++
                 }
@@ -93,7 +136,7 @@ class CloudSyncRepository @Inject constructor(
                 isSuccess = true,
                 syncedBlocklistsCount = syncedCount,
                 syncedSessionsCount = 0,
-                message = "Cloud backup complete. $syncedCount blocklist(s) updated. Active sessions and enforcement settings stay on this device. Local deletions are not propagated yet, so cloud copies are retained as a safety backup."
+                message = "Cloud backup complete. $syncedCount blocklist(s) updated. Active sessions and enforcement settings stay on this device. Deletion tombstones are retained in the cloud so older devices cannot resurrect removed lists."
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
