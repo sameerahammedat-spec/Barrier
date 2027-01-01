@@ -7,6 +7,9 @@
 - Existing seeded default lists receive the same stable IDs across devices.
 - Authenticated Firestore backup and restore for blocklist names, categories, enabled state, blocked apps, and blocked websites.
 - Timestamp-based conflict policy: newer local copy uploads; newer cloud copy restores; equal timestamps are left untouched.
+- Durable deletion tombstones are uploaded before blocklist payloads, and prevent older devices from resurrecting deleted lists.
+- Remote deletions are applied locally only when the list is not protected by an active Strict Mode session.
+- Deleting a local blocklist now removes its child app and website rows in the same Room transaction and records a tombstone.
 - Room transaction protects each restored blocklist and its child rows.
 - Firestore rules allow only the authenticated owner to read/write their own backup subtree.
 - Settings exposes a manual Sync Blocklists action for Firebase accounts. Offline guest profiles cannot sync.
@@ -17,9 +20,10 @@ Active sessions, strict-mode runtime state, device permissions, accessibility st
 
 ## Current limitations before production rollout
 
-- Local deletion is not propagated to the cloud yet. Cloud copies are retained intentionally to avoid accidental permanent data loss.
+- Tombstones are retained indefinitely for safety. A future compaction policy must account for every registered device before removing them.
+- A failed first manual sync does not enable periodic sync; retry manually until the first sync succeeds.
 - Theme and other preferences are not synced in this phase.
-- Sync is manual; automatic background/offline retry is not enabled.
+- After the first successful manual sync, WorkManager schedules a network-constrained background sync every 12 hours with exponential retry backoff. Android may defer execution under battery and background restrictions.
 - Merge uses per-blocklist updatedAt timestamps. It is not a field-level merge.
 - A very large blocklist may exceed Firestore's per-document size limit; payload chunking is a later hardening task.
 - Firestore rules in firestore.rules are source changes only. They must be validated and deployed to the Firebase project before cloud sync can work in production.
