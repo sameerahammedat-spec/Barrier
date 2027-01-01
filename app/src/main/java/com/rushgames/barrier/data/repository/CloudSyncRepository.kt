@@ -51,12 +51,14 @@ class CloudSyncRepository @Inject constructor(
                 .collection("items")
 
             val remoteSnapshot = collection.get().awaitResult()
+            requireCurrentAccount(userId)
             val remoteById = remoteSnapshot.documents.associateBy { it.id }
             val localLists = blocklistDao.getAllBlocklistsOnce()
             var syncedCount = 0
 
             // Local records win only when their explicit update timestamp is newer.
             for (local in localLists) {
+                requireCurrentAccount(userId)
                 val remote = remoteById[local.syncId]
                 if (remote == null) {
                     collection.document(local.syncId).set(local.toCloudDocument()).awaitResult()
@@ -69,7 +71,7 @@ class CloudSyncRepository @Inject constructor(
                             syncedCount++
                         }
                         CloudSyncConflictPolicy.Winner.REMOTE -> {
-                            restoreRemoteBlocklist(remote)
+                            restoreRemoteBlocklist(remote, userId)
                             syncedCount++
                         }
                         CloudSyncConflictPolicy.Winner.UNCHANGED -> Unit
@@ -80,8 +82,9 @@ class CloudSyncRepository @Inject constructor(
             // Restore cloud-only lists. They remain local-first after this point.
             val localIds = localLists.mapTo(mutableSetOf()) { it.syncId }
             for (remote in remoteSnapshot.documents) {
+                requireCurrentAccount(userId)
                 if (remote.id !in localIds) {
-                    restoreRemoteBlocklist(remote)
+                    restoreRemoteBlocklist(remote, userId)
                     syncedCount++
                 }
             }
@@ -104,7 +107,8 @@ class CloudSyncRepository @Inject constructor(
         }
     }
 
-    private suspend fun restoreRemoteBlocklist(document: DocumentSnapshot) {
+    private suspend fun restoreRemoteBlocklist(document: DocumentSnapshot, userId: String) {
+        requireCurrentAccount(userId)
         val data = requireNotNull(document.data) { "Cloud blocklist data is empty." }
         val schemaVersion = (data["schemaVersion"] as? Number)?.toInt() ?: 1
         require(schemaVersion == 1) { "This backup uses an unsupported schema version." }
@@ -133,6 +137,7 @@ class CloudSyncRepository @Inject constructor(
         }.orEmpty()
 
         database.withTransaction {
+            requireCurrentAccount(userId)
             val existing = blocklistDao.getBlocklistBySyncId(syncId)
             val restored = Blocklist(
                 id = existing?.id ?: 0L,
@@ -164,6 +169,12 @@ class CloudSyncRepository @Inject constructor(
                     BlockedWebsite(domain = domain, blocklistId = localId, isAllowlisted = allowlisted, addedAt = addedAt)
                 }
             )
+        }
+    }
+
+    private fun requireCurrentAccount(userId: String) {
+        check(auth.currentUser?.uid == userId) {
+            "The signed-in account changed during cloud backup. Please retry."
         }
     }
 
