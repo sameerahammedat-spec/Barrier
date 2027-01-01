@@ -1,4 +1,4 @@
-# Cloud Backup Phase 1
+# Cloud Backup and Consistency Hardening
 
 ## Scope delivered
 
@@ -12,6 +12,9 @@
 - Remote deletions are applied locally only when the list is not protected by an active Strict Mode session.
 - Deleting a local blocklist now removes its child app and website rows in the same Room transaction and records a tombstone.
 - Room transaction protects each restored blocklist and its child rows.
+- Manual and WorkManager sync operations are serialized by a repository mutex to avoid overlapping merge passes in the app process.
+- Local blocklists and their app/website child rows are captured in one Room read transaction before upload, preventing mixed-version cloud payloads during concurrent local edits.
+- Scheduled work is bound to the Firebase UID that enabled backup; queued work exits without syncing if a different account is currently signed in.
 - Firestore rules allow only the authenticated owner to read/write their own backup subtree.
 - Settings exposes a manual Sync Blocklists action for Firebase accounts. Offline guest profiles cannot sync.
 
@@ -27,6 +30,7 @@ Active sessions, strict-mode runtime state, device permissions, accessibility st
 - After the first successful manual sync, WorkManager schedules a network-constrained background sync every 12 hours with exponential retry backoff. Android may defer execution under battery and background restrictions.
 - Merge uses per-blocklist updatedAt timestamps. It is not a field-level merge.
 - A very large blocklist may exceed Firestore's per-document size limit; payload chunking is a later hardening task.
+- The sync mutex is process-local. Firestore timestamp conflict resolution remains the cross-device coordination mechanism; this is not a distributed lock.
 - Firestore rules in firestore.rules are source changes only. They must be validated and deployed to the Firebase project before cloud sync can work in production.
 
 ## Validation
