@@ -14,6 +14,7 @@ import com.rushgames.barrier.data.model.*
 @Database(
     entities = [
         Blocklist::class,
+        BlocklistTombstone::class,
         BlockedApp::class,
         BlockedWebsite::class,
         Session::class,
@@ -21,7 +22,7 @@ import com.rushgames.barrier.data.model.*
         FocusStats::class,
         AppUsageLimit::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 @TypeConverters(StringListConverter::class, BreakSettingsConverter::class)
@@ -46,6 +47,14 @@ abstract class BarrierDatabase : RoomDatabase() {
                 database.execSQL(
                     "UPDATE sessions SET appFilterMode = 'ALLOWLIST_ONLY' " +
                         "WHERE allowedAppPackages != 'json:[]' AND allowedAppPackages != ''"
+                )
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS blocklist_tombstones (syncId TEXT NOT NULL, deletedAt INTEGER NOT NULL, PRIMARY KEY(syncId))"
                 )
             }
         }
