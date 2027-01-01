@@ -78,7 +78,7 @@ class CloudSyncRepository @Inject constructor(
             // Apply remote deletions locally, except while a strict session protects that list.
             for (remoteTombstone in remoteTombstoneSnapshot.documents) {
                 requireCurrentAccount(userId)
-                val deletedAt = remoteTombstone.getLong("deletedAt") ?: continue
+                if (remoteTombstone.getLong("deletedAt") == null) continue
                 val local = blocklistDao.getBlocklistBySyncId(remoteTombstone.id) ?: continue
                 database.withTransaction {
                     requireCurrentAccount(userId)
@@ -182,6 +182,12 @@ class CloudSyncRepository @Inject constructor(
         database.withTransaction {
             requireCurrentAccount(userId)
             val existing = blocklistDao.getBlocklistBySyncId(syncId)
+            val activeSession = sessionRepository.getActiveSessionOnce()
+            if (existing != null &&
+                SessionBlocklistPolicy.isProtectedByActiveStrictSession(existing.id, activeSession)
+            ) {
+                return@withTransaction
+            }
             val restored = Blocklist(
                 id = existing?.id ?: 0L,
                 name = name,
