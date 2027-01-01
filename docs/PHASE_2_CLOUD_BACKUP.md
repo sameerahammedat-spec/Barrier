@@ -3,7 +3,8 @@
 ## Scope delivered
 
 - Stable cloud identity (syncId) for every local blocklist.
-- Room migration 3 → 4 adds the identity without changing local primary keys or deleting user data.
+- Room migrations 3 → 4 and 4 → 5 add stable cloud identities and durable tombstones without deleting user data.
+- Room migration 5 → 6 changes blocked-app identity to `(packageName, blocklistId)`, so the same app can belong to multiple blocklists without overwriting another list's entry.
 - Existing seeded default lists receive the same stable IDs across devices.
 - Authenticated Firestore backup and restore for blocklist names, categories, enabled state, blocked apps, and blocked websites.
 - Timestamp-based conflict policy: newer local copy uploads; newer cloud copy restores; equal timestamps are left untouched.
@@ -33,8 +34,10 @@ Active sessions, strict-mode runtime state, device permissions, accessibility st
 Run Android unit tests, debug assembly, and lint after pulling this phase. Then test with two signed-in test devices/accounts:
 1. Device A creates a blocklist with app and website rules, then syncs.
 2. Device B signs into the same Firebase account and syncs; the blocklist and child rules should restore.
-3. Edit the same blocklist on each device at different times; the newer timestamp should win.
-4. Confirm active sessions and permissions are not copied to Device B.
-5. Confirm a different Firebase account cannot read the first account's backup path.
+3. Add the same app package to two different blocklists and confirm both memberships remain after sync.
+4. Edit the same blocklist on each device at different times; the newer timestamp should win.
+5. Delete a blocklist on Device A, sync, and confirm Device B removes it after sync unless an active Strict Mode session protects it.
+6. Confirm active sessions and permissions are not copied to Device B.
+7. Confirm a different Firebase account cannot read the first account's backup path.
 
 Do not deploy the Firestore rules or perform the two-device test until local validation succeeds.
