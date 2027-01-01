@@ -37,12 +37,12 @@ The app must not trust a local premium flag, client-provided expiry, or a succes
 Path: `users/{uid}/entitlement/current`
 
 Server-written fields:
-- `status`: `TRIAL`, `ACTIVE`, `CANCELED_BUT_VALID`, `GRACE_PERIOD`, `PENDING`, `ON_HOLD`, `PAUSED`, `EXPIRED`, or `REVOKED`
+- `status`: `TRIAL`, `ACTIVE`, `CANCELED_BUT_VALID`, `GRACE_PERIOD`, `PENDING`, `ON_HOLD`, `PAUSED`, `EXPIRED`, `REVOKED`, or `UNKNOWN`
 - `productId`: expected to equal `barrier_premium_yearly`
 - `expiresAtEpochMillis`: Google Play expiry timestamp in milliseconds
 - `verifiedAtEpochMillis`: backend verification timestamp
 - `purchaseTokenHash`: SHA-256 digest for deduplication/audit; never expose the raw token to clients
-- `autoRenewEnabled`: backend-derived renewal state
+- `autoRenewEnabled`: backend-derived renewal state\n- `accessGranted`: backend-derived convenience flag; clients must also require a supported status and a future expiry time
 
 Firestore rules in this repository allow an authenticated user to read only their own entitlement and deny all client writes. All other collections remain closed until their rules are explicitly designed.
 
@@ -78,7 +78,7 @@ Firestore rules in this repository allow an authenticated user to read only thei
 - [x] Firebase email/password registration and sign-in client flow; email verification is sent on registration. Google sign-in is not enabled.
 - [ ] Firestore entitlement repository and local entitlement cache.
 - [x] Callable Firebase Cloud Function verifies purchase tokens with Google Play Developer API and writes server-owned entitlements (deployment and Play API access still required).
-- [x] Pub/Sub RTDN consumer with deduplication and Google Play re-query (deployment and Play Console topic configuration still required).
+- [x] Pub/Sub RTDN consumer with hashed message IDs, package/product checks, retry for temporarily unmapped tokens, linked-token ownership, stale-token protection, and Google Play re-query (deployment and Play Console topic configuration still required).\n- [x] Subscription state/expiry domain helpers and Node built-in unit tests.\n- [x] CI validation on Node.js 22 with lockfile-based install, tests, and npm audit.
 - [ ] Connect BillingClient callbacks, restore flow, and paywall to verified entitlement.
 - [ ] Deploy and validate backend; connect Android billing/paywall and entitlement gate; add CI, internal-track purchase tests, and physical-device validation.
 

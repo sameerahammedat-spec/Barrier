@@ -27,6 +27,7 @@ fun SettingsScreen(
     onNavigatePermissions: () -> Unit,
     onNavigateProtection: () -> Unit,
     onNavigateAuth: () -> Unit = {},
+    onNavigateSubscription: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -86,17 +87,20 @@ fun SettingsScreen(
                     icon = Icons.Outlined.AccountCircle,
                     iconTint = BarrierGreen,
                     title = if (user.isGuest) "Guest Account (Offline)" else "Firebase Account",
-                    description = if (user.isGuest) "Offline-only profile. Sign in to link an account." else "Signed in as ${user.email}",
+                    description = if (user.isGuest) "Offline-only profile. Sign in to enable cloud backup." else "Signed in as ${user.email}",
                     onClick = onNavigateAuth
                 )
-                SettingsDivider()
-                SettingsNavigationRow(
-                    icon = Icons.Outlined.CloudSync,
-                    iconTint = BarrierPurple,
-                    title = "Cloud Backup Not Connected",
-                    description = uiState.syncMessage ?: "Firebase sign-in is available; cloud backup is still being implemented.",
-                    onClick = { viewModel.syncCloudData() }
-                )
+                if (!user.isGuest) {
+                    SettingsDivider()
+                    SettingsNavigationRow(
+                        icon = Icons.Outlined.CloudSync,
+                        iconTint = BarrierPurple,
+                        title = if (uiState.isSyncing) "Backing Up…" else "Sync Blocklists",
+                        description = uiState.syncMessage
+                            ?: "Back up now and keep blocklists updated automatically every 12 hours on Wi-Fi or mobile data.",
+                        onClick = { if (!uiState.isSyncing) viewModel.syncCloudData() }
+                    )
+                }
                 SettingsDivider()
                 SettingsNavigationRow(
                     icon = Icons.Outlined.Logout,
@@ -114,6 +118,20 @@ fun SettingsScreen(
                     onClick = onNavigateAuth
                 )
             }
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        BarrierSectionHeader("Subscription")
+        Spacer(Modifier.height(8.dp))
+        SettingsCard {
+            SettingsNavigationRow(
+                icon = Icons.Outlined.VerifiedUser,
+                iconTint = BarrierGreen,
+                title = "Barrier Premium",
+                description = "Start or restore your 14-day Google Play trial and yearly access.",
+                onClick = onNavigateSubscription
+            )
         }
 
         Spacer(Modifier.height(24.dp))

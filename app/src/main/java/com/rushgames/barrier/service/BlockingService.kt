@@ -95,12 +95,23 @@ class BlockingService : Service() {
     }
 
     private fun startForegroundNotification() {
-        val notification = buildNotification("Focus session active — monitoring app activity")
-        startForeground(NOTIFICATION_ID, notification)
+        val accessibilityReady = PermissionManager.hasAccessibilityPermission(this)
+        val message = if (accessibilityReady) {
+            "Focus session active — enforcement services connected"
+        } else {
+            "Session is active, but Barrier Accessibility must be enabled to enforce restrictions"
+        }
+        if (!accessibilityReady) {
+            Log.e("BlockingService", "Accessibility permission/service is unavailable; app and website restriction presentation may not work")
+        }
+        startForeground(NOTIFICATION_ID, buildNotification(message))
     }
 
     private fun startMonitoringLoop() {
-        monitoringJob?.cancel()
+        if (monitoringJob?.isActive == true) {
+            Log.i("BlockingService", "Monitoring loop is already active; keeping the existing monitor")
+            return
+        }
         lastUsageQueryTimestamp = 0L
         lastForegroundEventTimestamp = Long.MIN_VALUE
         lastKnownForegroundPackage = null
@@ -283,10 +294,12 @@ class BlockingService : Service() {
         // Seed state once from recent history, then query a small overlapping window.
         // Keeping the last foreground transition avoids losing the active app when
         // its resume event ages out of a short rolling query window.
+        // Avoid scanning a full day of events on cold start; that can delay enforcement
+        // after reboot. Seed from recent history, then overlap polls to tolerate jitter.
         val startTime = if (lastUsageQueryTimestamp == 0L) {
-            endTime - 24L * 60L * 60L * 1000L
+            endTime - 2L * 60L * 1000L
         } else {
-            maxOf(endTime - 24L * 60L * 60L * 1000L, lastUsageQueryTimestamp - 10_000L)
+            maxOf(endTime - 2L * 60L * 1000L, lastUsageQueryTimestamp - 10_000L)
         }
 
         return try {

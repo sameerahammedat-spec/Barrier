@@ -1,11 +1,10 @@
 package com.rushgames.barrier.data.model
 
 import androidx.room.Entity
-import androidx.room.PrimaryKey
 
-@Entity(tableName = "blocked_apps")
+@Entity(tableName = "blocked_apps", primaryKeys = ["packageName", "blocklistId"])
 data class BlockedApp(
-    @PrimaryKey val packageName: String,
+    val packageName: String,
     val appName: String,
     val blocklistId: Long,
     val addedAt: Long = System.currentTimeMillis()

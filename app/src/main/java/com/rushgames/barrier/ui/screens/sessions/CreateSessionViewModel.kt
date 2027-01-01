@@ -8,6 +8,8 @@ import com.rushgames.barrier.data.datastore.BarrierPreferences
 import com.rushgames.barrier.data.model.*
 import com.rushgames.barrier.data.repository.BlocklistRepository
 import com.rushgames.barrier.data.repository.SessionRepository
+import com.rushgames.barrier.data.repository.SubscriptionRepository
+import kotlinx.coroutines.withTimeoutOrNull
 import com.rushgames.barrier.util.ProtectedAppPackages
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -33,6 +35,7 @@ data class CreateSessionUiState(
     val availableBlocklists: List<Blocklist> = emptyList(),
     val installedApps: List<AppInfo> = emptyList(),
     val isSaving: Boolean = false,
+    val premiumAccessRequired: Boolean = false,
     val saveError: String? = null
 )
 
@@ -41,7 +44,8 @@ class CreateSessionViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val sessionRepository: SessionRepository,
     private val blocklistRepository: BlocklistRepository,
-    private val preferences: BarrierPreferences
+    private val preferences: BarrierPreferences,
+    private val subscriptionRepository: SubscriptionRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CreateSessionUiState())
@@ -151,7 +155,32 @@ class CreateSessionViewModel @Inject constructor(
     fun setBreakSettings(settings: SessionBreakSettings) = _uiState.update { it.copy(breakSettings = settings) }
 
     fun createSession(onSuccess: () -> Unit) = viewModelScope.launch {
-        _uiState.update { it.copy(isSaving = true, saveError = null) }
+        _uiState.update { it.copy(isSaving = true, premiumAccessRequired = false, saveError = null) }
+
+        // Enforce premium at the final creation boundary, not only in navigation.
+        // The entitlement is server-owned; unknown, expired, signed-out, or
+        // unavailable states fail closed. Existing active sessions are untouched.
+        val hasPremiumAccess = try {
+            withTimeoutOrNull(15_000L) {
+                subscriptionRepository.observeCurrentEntitlement().first().grantsFullAccess()
+            } ?: false
+        } catch (cause: kotlinx.coroutines.CancellationException) {
+            throw cause
+        } catch (_: Exception) {
+            // Firebase/Auth/Firestore failures are treated as no entitlement.
+            false
+        }
+        if (!hasPremiumAccess) {
+            _uiState.update {
+                it.copy(
+                    isSaving = false,
+                    premiumAccessRequired = true,
+                    saveError = "A valid Barrier Premium subscription is required to start a new session. Your current active session, if any, will continue normally."
+                )
+            }
+            return@launch
+        }
+
         val s = _uiState.value
         if (s.appFilterMode == AppFilterMode.BLOCK_SELECTED && s.blockedApps.isEmpty()) {
             _uiState.update {

@@ -23,7 +23,12 @@ object DatabaseModule {
     fun provideDatabase(@ApplicationContext context: Context): BarrierDatabase =
         Room.databaseBuilder(context, BarrierDatabase::class.java, BarrierDatabase.DATABASE_NAME)
             // Refuse unknown schema upgrades rather than silently deleting user data.
-            .addMigrations(BarrierDatabase.MIGRATION_2_3)
+            .addMigrations(
+                BarrierDatabase.MIGRATION_2_3,
+                BarrierDatabase.MIGRATION_3_4,
+                BarrierDatabase.MIGRATION_4_5,
+                BarrierDatabase.MIGRATION_5_6
+            )
             .build()
 
     @Provides

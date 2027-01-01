@@ -30,9 +30,14 @@ import com.rushgames.barrier.ui.theme.BarrierRed
 fun CreateSessionScreen(
     onBack: () -> Unit,
     onSessionCreated: () -> Unit,
+    onNavigateSubscription: () -> Unit,
     viewModel: CreateSessionViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(uiState.premiumAccessRequired) {
+        if (uiState.premiumAccessRequired) onNavigateSubscription()
+    }
     var showAppPicker by remember { mutableStateOf(false) }
     var newWebsite by remember { mutableStateOf("") }
     var newBlockedWebsite by remember { mutableStateOf("") }

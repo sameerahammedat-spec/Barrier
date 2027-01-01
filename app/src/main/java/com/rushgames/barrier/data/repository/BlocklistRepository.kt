@@ -34,6 +34,9 @@ class BlocklistRepository @Inject constructor(
     /** Returns false when Strict Mode protects this list from changes. */
     suspend fun deleteBlocklist(blocklist: Blocklist): Boolean = database.withTransaction {
         if (isProtectedByActiveStrictSession(blocklist.id)) return@withTransaction false
+        blocklistDao.insertTombstone(BlocklistTombstone(syncId = blocklist.syncId))
+        blocklistDao.deleteAppsForBlocklist(blocklist.id)
+        blocklistDao.deleteWebsitesForBlocklist(blocklist.id)
         blocklistDao.deleteBlocklist(blocklist)
         true
     }
@@ -89,13 +92,19 @@ class BlocklistRepository @Inject constructor(
         val bl = blocklistDao.getBlocklistById(blocklistId) ?: return
         val appCount = blocklistDao.getAppCount(blocklistId)
         val websiteCount = blocklistDao.getWebsiteCount(blocklistId)
-        blocklistDao.updateBlocklist(bl.copy(appCount = appCount, websiteCount = websiteCount))
+        blocklistDao.updateBlocklist(
+            bl.copy(
+                appCount = appCount,
+                websiteCount = websiteCount,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
     }
 
     /** Seed default blocklists on first launch */
     suspend fun seedDefaultBlocklists() {
         val id1 = blocklistDao.insertBlocklist(
-            Blocklist(name = "Social Media", category = BlocklistCategory.SOCIAL_MEDIA)
+            Blocklist(name = "Social Media", category = BlocklistCategory.SOCIAL_MEDIA, syncId = "default-social-media-v1")
         )
         blocklistDao.insertBlockedApp(BlockedApp("com.instagram.android", "Instagram", id1))
         blocklistDao.insertBlockedApp(BlockedApp("com.facebook.katana", "Facebook", id1))
@@ -104,14 +113,14 @@ class BlocklistRepository @Inject constructor(
         blocklistDao.insertBlockedApp(BlockedApp("com.zhiliaoapp.musically", "TikTok", id1))
 
         val id2 = blocklistDao.insertBlocklist(
-            Blocklist(name = "Entertainment", category = BlocklistCategory.ENTERTAINMENT)
+            Blocklist(name = "Entertainment", category = BlocklistCategory.ENTERTAINMENT, syncId = "default-entertainment-v1")
         )
         blocklistDao.insertBlockedApp(BlockedApp("com.netflix.mediaclient", "Netflix", id2))
         blocklistDao.insertBlockedApp(BlockedApp("com.google.android.youtube", "YouTube", id2))
         blocklistDao.insertBlockedApp(BlockedApp("com.amazon.avod.thirdpartyclient", "Prime Video", id2))
 
         val id3 = blocklistDao.insertBlocklist(
-            Blocklist(name = "Gaming", category = BlocklistCategory.GAMING)
+            Blocklist(name = "Gaming", category = BlocklistCategory.GAMING, syncId = "default-gaming-v1")
         )
 
         for (id in listOf(id1, id2, id3)) refreshCounts(id)

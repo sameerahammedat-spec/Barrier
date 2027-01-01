@@ -18,6 +18,7 @@ import com.rushgames.barrier.ui.screens.sessions.CreateSessionScreen
 import com.rushgames.barrier.ui.screens.sessions.SessionDetailScreen
 import com.rushgames.barrier.ui.screens.sessions.SessionsScreen
 import com.rushgames.barrier.ui.screens.settings.SettingsScreen
+import com.rushgames.barrier.ui.screens.settings.SubscriptionScreen
 import com.rushgames.barrier.ui.screens.sounds.SoundsScreen
 import com.rushgames.barrier.ui.screens.today.TodayScreen
 
@@ -35,8 +36,11 @@ fun BarrierNavHost(
         composable(Screen.Login.route) {
             LoginScreen(
                 onLoginSuccess = {
-                    navController.navigate(Screen.Today.route) {
-                        popUpTo(Screen.Login.route) { inclusive = true }
+                    val returnedToSubscription = navController.popBackStack(Screen.Subscription.route, false)
+                    if (!returnedToSubscription) {
+                        navController.navigate(Screen.Today.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                        }
                     }
                 },
                 onNavigateSignup = {
@@ -47,8 +51,11 @@ fun BarrierNavHost(
         composable(Screen.Signup.route) {
             SignupScreen(
                 onSignupSuccess = {
-                    navController.navigate(Screen.Today.route) {
-                        popUpTo(Screen.Signup.route) { inclusive = true }
+                    val returnedToSubscription = navController.popBackStack(Screen.Subscription.route, false)
+                    if (!returnedToSubscription) {
+                        navController.navigate(Screen.Today.route) {
+                            popUpTo(Screen.Signup.route) { inclusive = true }
+                        }
                     }
                 },
                 onNavigateLogin = {
@@ -72,7 +79,8 @@ fun BarrierNavHost(
         composable(Screen.CreateSession.route) {
             CreateSessionScreen(
                 onBack = { navController.popBackStack() },
-                onSessionCreated = { navController.popBackStack() }
+                onSessionCreated = { navController.popBackStack() },
+                onNavigateSubscription = { navController.navigate(Screen.Subscription.route) }
             )
         }
         composable(
@@ -113,6 +121,13 @@ fun BarrierNavHost(
             SettingsScreen(
                 onNavigatePermissions = { navController.navigate(Screen.PermissionsSetup.route) },
                 onNavigateProtection = { navController.navigate(Screen.ProtectionCenter.route) },
+                onNavigateAuth = { navController.navigate(Screen.Login.route) },
+                onNavigateSubscription = { navController.navigate(Screen.Subscription.route) }
+            )
+        }
+        composable(Screen.Subscription.route) {
+            SubscriptionScreen(
+                onBack = { navController.popBackStack() },
                 onNavigateAuth = { navController.navigate(Screen.Login.route) }
             )
         }

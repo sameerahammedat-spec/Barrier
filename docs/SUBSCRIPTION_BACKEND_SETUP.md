@@ -25,7 +25,7 @@ This repository uses Firebase Authentication, Cloud Firestore and Firebase Cloud
   - Re-queries Google Play; notification payload is not treated as authoritative state.
   - Updates the server-owned entitlement.
 
-The backend uses Application Default Credentials. Do not commit a Play service-account JSON key or service-role credential. Grant the Cloud Functions runtime service account the required Google Play Console API access.
+The backend uses Application Default Credentials. Do not commit a Play service-account JSON key or service-role credential. Grant the Cloud Functions runtime service account the required Google Play Console API access. The current offer phase returned by Google Play is used to distinguish a free trial from the paid base phase; the actual 14-day duration remains a Play Console product configuration that must be verified with a license tester.
 
 ## Firebase and Google Play setup still required
 
@@ -33,7 +33,7 @@ The backend uses Application Default Credentials. Do not commit a Play service-a
 2. Create the Firestore database and deploy `firestore.rules`.
 3. Enable Firebase App Check for Android using Play Integrity. Configure a debug token for local debug builds only.
 4. Create `barrier_premium_yearly` in Play Console with a yearly base plan and a 14-day free trial.
-5. Add the exact offer tag `barrier-14-day-trial` to the trial offer. The backend uses this tag to distinguish trial from paid active access.
+5. Configure the eligible offer with a 14-day free-trial phase in Play Console. The backend identifies the current phase using `lineItems[].offerPhase.freeTrial` from `purchases.subscriptionsv2.get`; it does not infer a trial from a developer-defined offer tag.
 6. Create Pub/Sub topic `play-rtdn` in the same Google Cloud project.
 7. Configure the Play Console Real-time developer notifications topic to that exact topic. Grant the Google Play notifications publisher permission to publish to it.
 8. Enable the Google Play Android Developer API and grant the Cloud Functions runtime service account the minimum subscription/order permissions in Play Console.

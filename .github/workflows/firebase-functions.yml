@@ -2,7 +2,9 @@ name: Firebase Functions Validation
 
 on:
   push:
-    branches: [integration/android-baseline]
+    branches:
+      - integration/android-baseline
+      - fix/enforcement-recovery-after-stop-and-boot
     paths:
       - "functions/**"
       - "firebase.json"
@@ -14,9 +16,13 @@ on:
       - "firebase.json"
       - ".github/workflows/firebase-functions.yml"
 
+permissions:
+  contents: read
+
 jobs:
   build-functions:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: functions
@@ -24,8 +30,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
-          cache-dependency-path: functions/package.json
-      - run: npm install --no-audit --no-fund
-      - run: npm run build
+          cache-dependency-path: functions/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm audit --audit-level=moderate

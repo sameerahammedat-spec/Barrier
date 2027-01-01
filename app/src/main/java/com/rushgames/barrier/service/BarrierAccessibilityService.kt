@@ -25,6 +25,7 @@ import com.rushgames.barrier.filter.Level1UrlFilter
 import com.rushgames.barrier.filter.Level3ContentAnalyzer
 import com.rushgames.barrier.filter.WebsiteDomainMatcher
 import com.rushgames.barrier.ui.screens.restriction.RestrictionActivity
+import com.rushgames.barrier.util.PermissionManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -117,6 +118,14 @@ class BarrierAccessibilityService : AccessibilityService() {
         scopedInfo.notificationTimeout = 100
         setServiceInfo(scopedInfo)
 
+        // A service reconnect must start with fresh rules and fresh browser-event state.
+        cachedRules = null
+        lastInspectedKey = null
+        lastInspectedAt = 0L
+        lastBlockedKey = null
+        lastBlockedAt = 0L
+        lastContentCaptureAt = 0L
+
         inspectionJob?.cancel()
         inspectionJob = serviceScope.launch {
             for (snapshot in inspections) {
@@ -127,6 +136,30 @@ class BarrierAccessibilityService : AccessibilityService() {
         }
         connectedInstance = this
         mutableConnectionStatus.value = true
+        Log.i(TAG, "Accessibility enforcement connected; refreshing active-session monitor")
+
+        // Force Stop terminates app-owned services. When Accessibility is bound again
+        // after the user re-enables it, restore the foreground app monitor as well.
+        serviceScope.launch {
+            val activeSession = runCatching { sessionRepository.getActiveSessionOnce() }
+                .onFailure { Log.e(TAG, "Could not read active session during Accessibility recovery", it) }
+                .getOrNull()
+            if (activeSession?.status == SessionStatus.ACTIVE &&
+                activeSession.endTime > System.currentTimeMillis() &&
+                PermissionManager.hasUsageStatsPermission(this@BarrierAccessibilityService)
+            ) {
+                runCatching {
+                    val monitorIntent = Intent(this@BarrierAccessibilityService, BlockingService::class.java)
+                        .setAction(BlockingService.ACTION_START)
+                    startForegroundService(monitorIntent)
+                }.onFailure {
+                    Log.e(TAG, "Could not restart app enforcement after Accessibility reconnect", it)
+                }
+            } else {
+                Log.i(TAG, "No unexpired active session with Usage Access; monitor recovery not required")
+            }
+        }
+
         Log.i(TAG, "Browser URL enforcement connected for ${KnownBrowsers.SUPPORTED_BROWSERS.size} supported browsers")
     }
 

@@ -1,5 +1,6 @@
 package com.rushgames.barrier.ui.screens.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rushgames.barrier.data.datastore.BarrierPreferences
@@ -7,6 +8,8 @@ import com.rushgames.barrier.data.model.User
 import com.rushgames.barrier.data.model.StoredDataRecoveryReporter
 import com.rushgames.barrier.data.repository.AuthRepository
 import com.rushgames.barrier.data.repository.CloudSyncRepository
+import com.rushgames.barrier.worker.CloudBackupWorkScheduler
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -19,6 +22,7 @@ data class SettingsUiState(
     val notificationsEnabled: Boolean = true,
     val currentUser: User? = null,
     val syncMessage: String? = null,
+    val isSyncing: Boolean = false,
     val storageRecoveryNotice: String? = null,
 )
 
@@ -26,7 +30,8 @@ data class SettingsUiState(
 class SettingsViewModel @Inject constructor(
     private val prefs: BarrierPreferences,
     private val authRepository: AuthRepository,
-    private val cloudSyncRepository: CloudSyncRepository
+    private val cloudSyncRepository: CloudSyncRepository,
+    @ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -56,7 +61,18 @@ class SettingsViewModel @Inject constructor(
                     currentUser = account.first,
                     storageRecoveryNotice = account.second,
                 )
-            }.collect { _uiState.value = it }
+            }.collect { next ->
+                // Preserve transient sync progress/results while persisted settings emit.
+                _uiState.update { current ->
+                    current.copy(
+                        theme = next.theme,
+                        strictModeGlobal = next.strictModeGlobal,
+                        adultProtection = next.adultProtection,
+                        currentUser = next.currentUser,
+                        storageRecoveryNotice = next.storageRecoveryNotice
+                    )
+                }
+            }
         }
     }
 
@@ -72,10 +88,21 @@ class SettingsViewModel @Inject constructor(
     fun toggleAdultProtection() = viewModelScope.launch { prefs.setAdultProtection(!_uiState.value.adultProtection) }
 
     fun syncCloudData() {
+        if (_uiState.value.isSyncing) return
         val user = _uiState.value.currentUser ?: return
         viewModelScope.launch {
-            val res = cloudSyncRepository.syncUserDataToCloud(user.id)
-            _uiState.update { it.copy(syncMessage = res.message) }
+            _uiState.update { it.copy(isSyncing = true, syncMessage = "Syncing your blocklists…") }
+            try {
+                val res = cloudSyncRepository.syncUserDataToCloud(user.id)
+                _uiState.update { it.copy(syncMessage = res.message) }
+                if (res.isSuccess) {
+                    CloudBackupWorkScheduler.schedule(appContext, user.id)
+                } else {
+                    CloudBackupWorkScheduler.scheduleRetry(appContext, user.id)
+                }
+            } finally {
+                _uiState.update { it.copy(isSyncing = false) }
+            }
         }
     }
 
