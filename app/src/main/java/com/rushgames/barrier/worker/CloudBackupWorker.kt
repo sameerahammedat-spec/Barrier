@@ -6,7 +6,9 @@ import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -46,11 +48,8 @@ object CloudBackupWorkScheduler {
     private const val UNIQUE_WORK_NAME = "barrier_periodic_cloud_backup"
 
     fun schedule(context: Context) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
         val request = PeriodicWorkRequestBuilder<CloudBackupWorker>(12, TimeUnit.HOURS)
-            .setConstraints(constraints)
+            .setConstraints(networkConstraints())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
 
@@ -60,4 +59,21 @@ object CloudBackupWorkScheduler {
             request
         )
     }
+
+    /** Queue a retry when the initial user-requested backup fails or is offline. */
+    fun scheduleRetry(context: Context) {
+        val request = OneTimeWorkRequestBuilder<CloudBackupWorker>()
+            .setConstraints(networkConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "barrier_cloud_backup_retry",
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    private fun networkConstraints() = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
 }
