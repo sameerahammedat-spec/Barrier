@@ -22,7 +22,7 @@ import com.rushgames.barrier.data.model.*
         FocusStats::class,
         AppUsageLimit::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 @TypeConverters(StringListConverter::class, BreakSettingsConverter::class)
@@ -48,6 +48,30 @@ abstract class BarrierDatabase : RoomDatabase() {
                     "UPDATE sessions SET appFilterMode = 'ALLOWLIST_ONLY' " +
                         "WHERE allowedAppPackages != 'json:[]' AND allowedAppPackages != ''"
                 )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS blocked_apps_new (
+                        packageName TEXT NOT NULL,
+                        appName TEXT NOT NULL,
+                        blocklistId INTEGER NOT NULL,
+                        addedAt INTEGER NOT NULL,
+                        PRIMARY KEY(packageName, blocklistId)
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    """
+                    INSERT OR IGNORE INTO blocked_apps_new (packageName, appName, blocklistId, addedAt)
+                    SELECT packageName, appName, blocklistId, addedAt FROM blocked_apps
+                    """.trimIndent()
+                )
+                database.execSQL("DROP TABLE blocked_apps")
+                database.execSQL("ALTER TABLE blocked_apps_new RENAME TO blocked_apps")
             }
         }
 
