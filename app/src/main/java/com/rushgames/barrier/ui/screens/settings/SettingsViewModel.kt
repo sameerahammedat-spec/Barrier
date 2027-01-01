@@ -1,5 +1,7 @@
 package com.rushgames.barrier.ui.screens.settings
 
+import android.content.Context
+import androidx.hilt.work.HiltWorkerFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rushgames.barrier.data.datastore.BarrierPreferences
@@ -7,6 +9,8 @@ import com.rushgames.barrier.data.model.User
 import com.rushgames.barrier.data.model.StoredDataRecoveryReporter
 import com.rushgames.barrier.data.repository.AuthRepository
 import com.rushgames.barrier.data.repository.CloudSyncRepository
+import com.rushgames.barrier.worker.CloudBackupWorkScheduler
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -27,7 +31,8 @@ data class SettingsUiState(
 class SettingsViewModel @Inject constructor(
     private val prefs: BarrierPreferences,
     private val authRepository: AuthRepository,
-    private val cloudSyncRepository: CloudSyncRepository
+    private val cloudSyncRepository: CloudSyncRepository,
+    @ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -91,6 +96,7 @@ class SettingsViewModel @Inject constructor(
             try {
                 val res = cloudSyncRepository.syncUserDataToCloud(user.id)
                 _uiState.update { it.copy(syncMessage = res.message) }
+                if (res.isSuccess) CloudBackupWorkScheduler.schedule(appContext)
             } finally {
                 _uiState.update { it.copy(isSyncing = false) }
             }
