@@ -12,6 +12,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.Data
 import com.google.firebase.auth.FirebaseAuth
 import com.rushgames.barrier.data.repository.CloudSyncRepository
 import dagger.assisted.Assisted
@@ -32,9 +33,13 @@ class CloudBackupWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
-        val userId = auth.currentUser?.uid ?: return Result.success()
+        // Bind queued work to the account that explicitly enabled cloud backup.
+        val expectedUserId = inputData.getString(KEY_USER_ID)?.takeIf { it.isNotBlank() }
+            ?: return Result.failure()
+        if (auth.currentUser?.uid != expectedUserId) return Result.success()
+
         return try {
-            val result = cloudSyncRepository.syncUserDataToCloud(userId)
+            val result = cloudSyncRepository.syncUserDataToCloud(expectedUserId)
             if (result.isSuccess) Result.success() else Result.retry()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -42,36 +47,49 @@ class CloudBackupWorker @AssistedInject constructor(
             Result.retry()
         }
     }
+
+    companion object {
+        const val KEY_USER_ID = "cloud_backup_user_id"
+    }
 }
 
 object CloudBackupWorkScheduler {
-    private const val UNIQUE_WORK_NAME = "barrier_periodic_cloud_backup"
+    private fun periodicWorkName(userId: String) = "barrier_periodic_cloud_backup_$userId"
+    private fun retryWorkName(userId: String) = "barrier_cloud_backup_retry_$userId"
 
-    fun schedule(context: Context) {
+    fun schedule(context: Context, userId: String) {
+        require(userId.isNotBlank())
         val request = PeriodicWorkRequestBuilder<CloudBackupWorker>(12, TimeUnit.HOURS)
+            .setInputData(workData(userId))
             .setConstraints(networkConstraints())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
 
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            UNIQUE_WORK_NAME,
+            periodicWorkName(userId),
             ExistingPeriodicWorkPolicy.KEEP,
             request
         )
     }
 
     /** Queue a retry when the initial user-requested backup fails or is offline. */
-    fun scheduleRetry(context: Context) {
+    fun scheduleRetry(context: Context, userId: String) {
+        if (userId.isBlank()) return
         val request = OneTimeWorkRequestBuilder<CloudBackupWorker>()
+            .setInputData(workData(userId))
             .setConstraints(networkConstraints())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
-            "barrier_cloud_backup_retry",
+            retryWorkName(userId),
             ExistingWorkPolicy.KEEP,
             request
         )
     }
+
+    private fun workData(userId: String) = Data.Builder()
+        .putString(CloudBackupWorker.KEY_USER_ID, userId)
+        .build()
 
     private fun networkConstraints() = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)
