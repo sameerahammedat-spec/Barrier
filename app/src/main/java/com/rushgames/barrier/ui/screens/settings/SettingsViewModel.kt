@@ -1,7 +1,6 @@
 package com.rushgames.barrier.ui.screens.settings
 
 import android.content.Context
-import androidx.hilt.work.HiltWorkerFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rushgames.barrier.data.datastore.BarrierPreferences
