@@ -95,7 +95,11 @@ class SettingsViewModel @Inject constructor(
             try {
                 val res = cloudSyncRepository.syncUserDataToCloud(user.id)
                 _uiState.update { it.copy(syncMessage = res.message) }
-                if (res.isSuccess) CloudBackupWorkScheduler.schedule(appContext)
+                if (res.isSuccess) {
+                    CloudBackupWorkScheduler.schedule(appContext)
+                } else {
+                    CloudBackupWorkScheduler.scheduleRetry(appContext)
+                }
             } finally {
                 _uiState.update { it.copy(isSyncing = false) }
             }
