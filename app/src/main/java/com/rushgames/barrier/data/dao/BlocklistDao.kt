@@ -100,6 +100,6 @@ interface BlocklistDao {
     """)
     suspend fun getBlockedWebsiteDomainsForBlocklists(blocklistIds: List<Long>): List<String>
 
-    @Query("SELECT packageName FROM blocked_apps")
+    @Query("SELECT DISTINCT packageName FROM blocked_apps")
     suspend fun getAllBlockedPackageNames(): List<String>
 }
