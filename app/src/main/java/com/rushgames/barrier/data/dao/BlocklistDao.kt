@@ -4,6 +4,7 @@ import androidx.room.*
 import com.rushgames.barrier.data.model.Blocklist
 import com.rushgames.barrier.data.model.BlockedApp
 import com.rushgames.barrier.data.model.BlockedWebsite
+import com.rushgames.barrier.data.model.BlocklistTombstone
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -28,6 +29,15 @@ interface BlocklistDao {
 
     @Delete
     suspend fun deleteBlocklist(blocklist: Blocklist)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTombstone(tombstone: BlocklistTombstone)
+
+    @Query("SELECT * FROM blocklist_tombstones ORDER BY deletedAt ASC")
+    suspend fun getAllTombstones(): List<BlocklistTombstone>
+
+    @Query("SELECT * FROM blocklist_tombstones WHERE syncId = :syncId LIMIT 1")
+    suspend fun getTombstone(syncId: String): BlocklistTombstone?
 
     @Query("SELECT * FROM blocked_apps WHERE blocklistId = :blocklistId")
     fun getAppsForBlocklist(blocklistId: Long): Flow<List<BlockedApp>>
