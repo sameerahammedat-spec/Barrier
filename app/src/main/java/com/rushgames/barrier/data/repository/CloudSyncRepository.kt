@@ -38,6 +38,12 @@ class CloudSyncRepository @Inject constructor(
  ) {
     private val syncMutex = Mutex()
 
+    private data class LocalBlocklistSnapshot(
+        val blocklist: Blocklist,
+        val apps: List<BlockedApp>,
+        val websites: List<BlockedWebsite>
+    )
+
     data class SyncResult(
         val isSuccess: Boolean,
         val syncedBlocklistsCount: Int,
@@ -108,21 +114,33 @@ class CloudSyncRepository @Inject constructor(
                 addAll(localTombstones.map { it.syncId })
                 addAll(remoteTombstoneSnapshot.documents.map { it.id })
             }
-            val localLists = blocklistDao.getAllBlocklistsOnce()
+            // Capture blocklists and child rows in one Room transaction so an edit cannot
+            // produce a cloud document with mismatched blocklist and child-row snapshots.
+            val localSnapshots = database.withTransaction {
+                blocklistDao.getAllBlocklistsOnce().map { blocklist ->
+                    LocalBlocklistSnapshot(
+                        blocklist = blocklist,
+                        apps = blocklistDao.getAppsForBlocklistOnce(blocklist.id),
+                        websites = blocklistDao.getWebsitesForBlocklistOnce(blocklist.id)
+                    )
+                }
+            }
+            val localLists = localSnapshots.map { it.blocklist }
 
             // Local records win only when their explicit update timestamp is newer.
-            for (local in localLists) {
+            for (snapshot in localSnapshots) {
+                val local = snapshot.blocklist
                 requireCurrentAccount(userId)
                 if (CloudSyncTombstonePolicy.isTombstoned(local.syncId, tombstoneIds)) continue
                 val remote = remoteById[local.syncId]
                 if (remote == null) {
-                    uploadBlocklist(userId, collection, local)
+                    uploadBlocklist(userId, collection, snapshot)
                     syncedCount++
                 } else {
                     val remoteUpdatedAt = remote.getLong("updatedAt") ?: 0L
                     when (CloudSyncConflictPolicy.winner(local.updatedAt, remoteUpdatedAt)) {
                         CloudSyncConflictPolicy.Winner.LOCAL -> {
-                            collection.document(local.syncId).set(local.toCloudDocument()).awaitResult()
+                            collection.document(local.syncId).set(snapshot.toCloudDocument()).awaitResult()
                             syncedCount++
                         }
                         CloudSyncConflictPolicy.Winner.REMOTE -> {
@@ -236,11 +254,11 @@ class CloudSyncRepository @Inject constructor(
     private suspend fun uploadBlocklist(
         userId: String,
         collection: CollectionReference,
-        blocklist: Blocklist
+        snapshot: LocalBlocklistSnapshot
     ) {
-        val payload = blocklist.toCloudDocument()
+        val payload = snapshot.toCloudDocument()
         requireCurrentAccount(userId)
-        collection.document(blocklist.syncId).set(payload).awaitResult()
+        collection.document(snapshot.blocklist.syncId).set(payload).awaitResult()
     }
 
     private fun requireCurrentAccount(userId: String) {
@@ -249,15 +267,16 @@ class CloudSyncRepository @Inject constructor(
         }
     }
 
-    private suspend fun Blocklist.toCloudDocument(): Map<String, Any> {
-        val apps = blocklistDao.getAppsForBlocklistOnce(id).map { app ->
+    private fun LocalBlocklistSnapshot.toCloudDocument(): Map<String, Any> {
+        val blocklist = blocklist
+        val appPayload = apps.map { app ->
             mapOf(
                 "packageName" to app.packageName,
                 "appName" to app.appName,
                 "addedAt" to app.addedAt
             )
         }
-        val websites = blocklistDao.getWebsitesForBlocklistOnce(id).map { website ->
+        val websitePayload = websites.map { website ->
             mapOf(
                 "domain" to website.domain,
                 "isAllowlisted" to website.isAllowlisted,
@@ -266,13 +285,13 @@ class CloudSyncRepository @Inject constructor(
         }
         return mapOf(
             "schemaVersion" to 1,
-            "name" to name,
-            "category" to category.name,
-            "isEnabled" to isEnabled,
-            "createdAt" to createdAt,
-            "updatedAt" to updatedAt,
-            "apps" to apps,
-            "websites" to websites
+            "name" to blocklist.name,
+            "category" to blocklist.category.name,
+            "isEnabled" to blocklist.isEnabled,
+            "createdAt" to blocklist.createdAt,
+            "updatedAt" to blocklist.updatedAt,
+            "apps" to appPayload,
+            "websites" to websitePayload
         )
     }
 }
