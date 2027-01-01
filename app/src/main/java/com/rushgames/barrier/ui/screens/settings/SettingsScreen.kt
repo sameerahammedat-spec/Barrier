@@ -97,7 +97,7 @@ fun SettingsScreen(
                         iconTint = BarrierPurple,
                         title = if (uiState.isSyncing) "Backing Up…" else "Sync Blocklists",
                         description = uiState.syncMessage
-                            ?: "Back up and restore blocklists with your Firebase account.",
+                            ?: "Back up now and keep blocklists updated automatically every 12 hours on Wi-Fi or mobile data.",
                         onClick = { if (!uiState.isSyncing) viewModel.syncCloudData() }
                     )
                 }
