@@ -22,7 +22,7 @@ Active sessions, strict-mode runtime state, device permissions, accessibility st
 ## Current limitations before production rollout
 
 - Tombstones are retained indefinitely for safety. A future compaction policy must account for every registered device before removing them.
-- A failed first manual sync does not enable periodic sync; retry manually until the first sync succeeds.
+- A failed first manual sync queues a network-constrained one-time retry with exponential backoff. Periodic 12-hour sync is enabled after the first successful backup.
 - Theme and other preferences are not synced in this phase.
 - After the first successful manual sync, WorkManager schedules a network-constrained background sync every 12 hours with exponential retry backoff. Android may defer execution under battery and background restrictions.
 - Merge uses per-blocklist updatedAt timestamps. It is not a field-level merge.
