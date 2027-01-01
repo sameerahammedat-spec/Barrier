@@ -5,6 +5,7 @@ import com.google.android.gms.tasks.Task
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.CollectionReference
 import com.rushgames.barrier.data.dao.BlocklistDao
 import com.rushgames.barrier.data.database.BarrierDatabase
 import com.rushgames.barrier.data.model.Blocklist
@@ -79,6 +80,8 @@ class CloudSyncRepository @Inject constructor(
             for (remoteTombstone in remoteTombstoneSnapshot.documents) {
                 requireCurrentAccount(userId)
                 if (remoteTombstone.getLong("deletedAt") == null) continue
+                val tombstoneSchema = remoteTombstone.getLong("schemaVersion")?.toInt() ?: 1
+                if (tombstoneSchema != 1) continue
                 val local = blocklistDao.getBlocklistBySyncId(remoteTombstone.id) ?: continue
                 database.withTransaction {
                     requireCurrentAccount(userId)
@@ -104,7 +107,7 @@ class CloudSyncRepository @Inject constructor(
                 if (CloudSyncTombstonePolicy.isTombstoned(local.syncId, tombstoneIds)) continue
                 val remote = remoteById[local.syncId]
                 if (remote == null) {
-                    collection.document(local.syncId).set(local.toCloudDocument()).awaitResult()
+                    uploadBlocklist(userId, collection, local)
                     syncedCount++
                 } else {
                     val remoteUpdatedAt = remote.getLong("updatedAt") ?: 0L
@@ -219,6 +222,16 @@ class CloudSyncRepository @Inject constructor(
                 }
             )
         }
+    }
+
+    private suspend fun uploadBlocklist(
+        userId: String,
+        collection: CollectionReference,
+        blocklist: Blocklist
+    ) {
+        val payload = blocklist.toCloudDocument()
+        requireCurrentAccount(userId)
+        collection.document(blocklist.syncId).set(payload).awaitResult()
     }
 
     private fun requireCurrentAccount(userId: String) {
