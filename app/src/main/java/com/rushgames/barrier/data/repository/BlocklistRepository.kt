@@ -34,6 +34,9 @@ class BlocklistRepository @Inject constructor(
     /** Returns false when Strict Mode protects this list from changes. */
     suspend fun deleteBlocklist(blocklist: Blocklist): Boolean = database.withTransaction {
         if (isProtectedByActiveStrictSession(blocklist.id)) return@withTransaction false
+        blocklistDao.insertTombstone(BlocklistTombstone(syncId = blocklist.syncId))
+        blocklistDao.deleteAppsForBlocklist(blocklist.id)
+        blocklistDao.deleteWebsitesForBlocklist(blocklist.id)
         blocklistDao.deleteBlocklist(blocklist)
         true
     }
