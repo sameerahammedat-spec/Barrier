@@ -36,7 +36,7 @@ class CloudBackupWorker @AssistedInject constructor(
         // Bind queued work to the account that explicitly enabled cloud backup.
         val expectedUserId = inputData.getString(KEY_USER_ID)?.takeIf { it.isNotBlank() }
             ?: return Result.failure()
-        if (auth.currentUser?.uid != expectedUserId) return Result.success()
+        if (!CloudBackupAccountPolicy.mayRun(expectedUserId, auth.currentUser?.uid)) return Result.success()
 
         return try {
             val result = cloudSyncRepository.syncUserDataToCloud(expectedUserId)
@@ -94,4 +94,10 @@ object CloudBackupWorkScheduler {
     private fun networkConstraints() = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)
         .build()
+}
+
+/** Prevents queued work from crossing Firebase account boundaries after account changes. */
+internal object CloudBackupAccountPolicy {
+    fun mayRun(expectedUserId: String?, currentUserId: String?): Boolean =
+        !expectedUserId.isNullOrBlank() && expectedUserId == currentUserId
 }
